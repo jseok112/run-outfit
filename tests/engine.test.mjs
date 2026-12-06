@@ -21,8 +21,9 @@ test('humidity / dew point warn without double-counting apparent temperature',()
   const muggy=outfit(70,'easy',{dew_point_2m:65,relative_humidity_2m:90});
   assert.equal(muggy.adjusted,70);assert.match(muggy.reasons.join(),/Muggy/);assert.ok(muggy.alerts.length);
 });
-test('sun shifts strong clear daytime radiation, but not nighttime or cloudy conditions',()=>{
-  assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:10}).tier.min,60);
+test('solar radiation is already in apparent temperature and is never counted twice',()=>{
+  const sunny=outfit(56,'easy',{shortwave_radiation:500,cloud_cover:10});
+  assert.equal(sunny.tier.min,50);assert.equal(sunny.adjusted,56);assert.match(sunny.reasons.join(),/already in feels-like/);
   assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:10,is_day:0}).tier.min,50);
   assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:90}).tier.min,50);
 });

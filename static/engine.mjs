@@ -71,14 +71,15 @@ export function windowFor(hourly,start,minutes) {
 export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes=60}={}) {
   const w=window.avg;
   const personal=learningOffset(runs,effort);
-  const sun=w.is_day>=.5 && w.shortwave_radiation>=350 && w.cloud_cover<40 ? 5:0;
+  // Open-Meteo's apparent temperature already includes solar radiation.
+  const strongSun=w.is_day>=.5 && w.shortwave_radiation>=350 && w.cloud_cover<40;
   const effortShift=effort==='workout'?12:0;
-  const adjusted=w.apparent_temperature+sun+effortShift+personal.offset;
+  const adjusted=w.apparent_temperature+effortShift+personal.offset;
   const tier={...tierFor(adjusted,mapping)};
   const accessories=[];
   const reasons=[];
   const alerts=[];
-  if(sun) reasons.push('Strong sun · dress lighter');
+  if(strongSun) reasons.push('Strong sun · already in feels-like');
   if(effortShift) reasons.push('Harder effort · less insulation');
   if(w.dew_point_2m>=60) {reasons.push('Muggy air · expect more sweat');alerts.push('Bring water; sweat may evaporate slowly.');}
   if(window.maxGust>15 && adjusted<60) {
@@ -102,9 +103,9 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   if(w.apparent_temperature<10) alerts.push('Below your mapped range: extra cold-weather planning needed.');
   if(window.maxGust>=35) alerts.push('Strong gusts: consider a sheltered route or indoor run.');
   if(window.hasStorm) alerts.push('Thunderstorms forecast: move the run indoors or choose another time.');
-  const endpoint=s=>tierFor(s.apparent_temperature+sun+effortShift+personal.offset,mapping);
+  const endpoint=s=>tierFor(s.apparent_temperature+effortShift+personal.offset,mapping);
   return {effort,tier,accessories:[...new Set(accessories)],reasons,alerts,
-    adjusted,personal,sun,effortShift,
+    adjusted,personal,strongSun,effortShift,
     changing:endpoint(window.start).min!==endpoint(window.end).min,
     startTier:endpoint(window.start),endTier:endpoint(window.end)};
 }
