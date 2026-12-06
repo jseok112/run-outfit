@@ -127,7 +127,7 @@ function renderForecast() {
 
 function outfitCard(effort) {
   const o=outfits[effort],isEasy=effort==='easy';
-  return `<button type="button" class="outfit-card ${isEasy?'easy-card':'workout-card'}" data-save="${effort}" aria-label="Choose ${isEasy?'easy run':'workout'} and save to run log"><span class="outfit-heading">${isEasy?'Easy run':'Workout'}</span><span class="garment-art">${garmentSvg(garmentKind(o.tier.top))}${garmentSvg(o.tier.bottom==='Shorts'?'shorts':'leggings')}</span><span class="garment-name">${esc(o.tier.top)}</span><span class="garment-name">${esc(o.tier.bottom)}</span>${o.tier.layer?`<span class="worn-layer">${esc(o.tier.layer)}</span>`:''}${o.accessories.length?`<span class="worn-extras">${o.accessories.map(esc).join(' · ')}</span>`:''}<span class="outfit-action">Choose →</span></button>`;
+  return `<button type="button" class="outfit-card ${isEasy?'easy-card':'workout-card'}" data-save="${effort}"><span class="outfit-heading">${isEasy?'Easy run':'Workout'}</span><span class="garment-art">${garmentSvg(garmentKind(o.tier.top))}${garmentSvg(o.tier.bottom==='Shorts'?'shorts':'leggings')}</span><span class="garment-name">${esc(o.tier.top)}</span><span class="garment-name">${esc(o.tier.bottom)}</span>${o.tier.layer?`<span class="worn-layer">${esc(o.tier.layer)}</span>`:''}${o.accessories.length?`<span class="worn-extras">${o.accessories.map(esc).join(' · ')}</span>`:''}<span class="outfit-action">Choose →<span class="sr-only"> and save to run log</span></span></button>`;
 }
 
 async function saveRun(effort) {
