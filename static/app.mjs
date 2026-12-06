@@ -16,7 +16,18 @@ let toastTimeout;
 let selectedStamp=null;
 const example={name:'New York',admin1:'New York',country:'United States',latitude:40.7128,longitude:-74.006};
 const location=()=>state.location||example;
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state));return true;}catch{storageOK=false;$('storage-warning').classList.remove('hidden');return false;}};
+// Read/modify/write under an origin-wide lock so two open tabs do not replace
+// each other's run history. The callback edits the latest persisted state.
+const save=async change=>{
+  const write=()=>{
+    let next=clone(state);
+    try {const raw=localStorage.getItem(KEY);next=raw?JSON.parse(raw):initial();}catch{}
+    change(next);state=next;
+    try {localStorage.setItem(KEY,JSON.stringify(next));return true;}
+    catch{storageOK=false;$('storage-warning').classList.remove('hidden');return false;}
+  };
+  return navigator.locks?.request ? navigator.locks.request(KEY,write):write();
+};
 if(!storageOK)$('storage-warning').classList.remove('hidden');
 const toast=message=>{$('toast').textContent=message;$('toast').classList.remove('hidden');clearTimeout(toastTimeout);toastTimeout=setTimeout(()=>$('toast').classList.add('hidden'),4000);};
 const dateFormat=(stamp,options={})=>new Intl.DateTimeFormat('en-US',{timeZone:forecast?.timezone||'UTC',...options}).format(new Date(stamp*1000));
@@ -112,14 +123,14 @@ function outfitCard(effort) {
   return `<article class="outfit-card ${isEasy?'easy-card':'workout-card'}"><div class="outfit-heading"><div><span class="eyebrow">${isEasy?'KEEP IT COMFORTABLE':'TURN UP THE EFFORT'}</span><h3>${isEasy?'Easy run':'Hard workout'}</h3></div><span class="effort-symbol" aria-hidden="true">${isEasy?'↝':'↗'}</span></div><div class="garment-art">${garmentSvg('top')}${garmentSvg(o.tier.bottom==='Shorts'?'shorts':'leggings')}</div><div class="outfit-items"><div><span class="item-label">ON TOP</span><strong>${esc(o.tier.top)}</strong></div><div><span class="item-label">ON BOTTOM</span><strong>${esc(o.tier.bottom)}</strong></div>${o.tier.layer?`<div><span class="item-label">LAYER</span><strong>${esc(o.tier.layer)}</strong></div>`:''}</div>${o.accessories.length?`<div class="extras"><span class="item-label">BRING ALONG</span><p>${o.accessories.map(esc).join(' · ')}</p></div>`:''}<div class="outfit-reasons">${o.reasons.map(r=>`<p><span aria-hidden="true">↳</span> ${esc(r)}</p>`).join('')}${changing}</div><button class="save-run-button ${isEasy?'primary-button':'outline-button'}" data-save="${effort}" ${!state.location?'disabled':''}>Save ${isEasy?'easy run':'workout'} <span aria-hidden="true">+</span></button>${!state.location?'<p class="example-save-note">Choose your location to save</p>':''}</article>`;
 }
 
-function saveRun(effort) {
+async function saveRun(effort) {
   if(!state.location || !runWindow || !outfits[effort])return;
   const duplicate=state.runs.find(r=>r.start===selectedStamp && r.effort===effort && r.location.latitude===location().latitude && r.location.longitude===location().longitude);
   if(duplicate){toast('This run is already in your log.');navigate('log');return;}
   const o=outfits[effort];
-  state.runs.unshift({id:crypto.randomUUID(),created:Date.now(),start:selectedStamp,end:runWindow.end.time,timezone:forecast.timezone,
-    duration:Number($('duration').value),effort,location:clone(location()),weather:clone(runWindow),outfit:clone(o),feedback:null,sweat:false,note:'',actualOutfit:''});
-  const persisted=save();renderLog();navigate('log');toast(persisted?'Run saved. Check in when you’re back.':'Run kept for this visit only. Storage is blocked.');
+  const run={id:crypto.randomUUID(),created:Date.now(),start:selectedStamp,end:runWindow.end.time,timezone:forecast.timezone,
+    duration:Number($('duration').value),effort,location:clone(location()),weather:clone(runWindow),outfit:clone(o),feedback:null,sweat:false,note:'',actualOutfit:''};
+  const persisted=await save(next=>{if(!next.runs.some(r=>r.start===run.start && r.effort===run.effort && r.location.latitude===run.location.latitude && r.location.longitude===run.location.longitude))next.runs.unshift(run);});renderLog();navigate('log');toast(persisted?'Run saved. Check in when you’re back.':'Run kept for this visit only. Storage is blocked.');
 }
 
 function runLabel(run) {return new Intl.DateTimeFormat('en-US',{timeZone:run.timezone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(run.start*1000));}
@@ -154,7 +165,7 @@ function showView() {
 }
 
 async function chooseLocation(place) {
-  state.location=place;selectedStamp=null;save();$('location-dialog').close();await loadWeather();
+  await save(next=>{next.location=place;});selectedStamp=null;$('location-dialog').close();await loadWeather();
 }
 
 function download(name,content,type) {
@@ -189,18 +200,22 @@ $('run-time').addEventListener('change',renderForecast);
 $('duration').addEventListener('change',()=>{if(forecast){setupDays();renderForecast();}});
 $('refresh-weather').addEventListener('click',loadWeather);$('retry-weather').addEventListener('click',loadWeather);
 $('outfits').addEventListener('click',event=>{const button=event.target.closest('[data-save]');if(button)saveRun(button.dataset.save);});
-$('run-list').addEventListener('click',event=>{const feedback=event.target.closest('[data-feedback]');const remove=event.target.closest('[data-delete-run]');if(feedback)openFeedback(feedback.dataset.feedback);if(remove){const index=state.runs.findIndex(r=>r.id===remove.dataset.deleteRun);if(index>=0){state.runs.splice(index,1);save();renderLog();renderForecast();toast('Run removed from this device.');}}});
-$('feedback-form').addEventListener('submit',event=>{
+$('run-list').addEventListener('click',async event=>{const feedback=event.target.closest('[data-feedback]');const remove=event.target.closest('[data-delete-run]');if(feedback)openFeedback(feedback.dataset.feedback);if(remove){await save(next=>{next.runs=next.runs.filter(r=>r.id!==remove.dataset.deleteRun);});renderLog();renderForecast();toast('Run removed from this device.');}});
+$('feedback-form').addEventListener('submit',async event=>{
   event.preventDefault();const run=state.runs.find(r=>r.id===feedbackId);if(!run)return;
-  const data=new FormData(event.target);run.feedback=data.get('feeling');run.sweat=$('extra-sweat').checked;run.note=$('run-note').value.trim();run.actualOutfit=$('actual-outfit').value.trim();const persisted=save();$('feedback-dialog').close();renderLog();renderForecast();toast(persisted?'Check-in saved. A little wiser for next time.':'Check-in kept for this visit only. Storage is blocked.');
+  const data=new FormData(event.target);const changes={feedback:data.get('feeling'),sweat:$('extra-sweat').checked,note:$('run-note').value.trim(),actualOutfit:$('actual-outfit').value.trim()};const persisted=await save(next=>{const latest=next.runs.find(r=>r.id===feedbackId);if(latest)Object.assign(latest,changes);});$('feedback-dialog').close();renderLog();renderForecast();toast(persisted?'Check-in saved. A little wiser for next time.':'Check-in kept for this visit only. Storage is blocked.');
 });
-$('mapping-form').addEventListener('submit',event=>{event.preventDefault();const data=new FormData(event.target);state.mapping=state.mapping.map((t,i)=>({...t,top:data.get(`top-${i}`),bottom:data.get(`bottom-${i}`),layer:data.get(`layer-${i}`)}));const persisted=save();renderForecast();$('mapping-saved').textContent=persisted?'Your mapping is saved. Forecast outfits are updated.':'Updated for this visit only. Browser storage is blocked.';});
-$('reset-mapping').addEventListener('click',()=>{state.mapping=clone(DEFAULT_MAPPING);save();renderMapping();renderForecast();$('mapping-saved').textContent='Original mapping restored.';});
+$('mapping-form').addEventListener('submit',async event=>{event.preventDefault();const data=new FormData(event.target);const mapping=state.mapping.map((t,i)=>({...t,top:data.get(`top-${i}`),bottom:data.get(`bottom-${i}`),layer:data.get(`layer-${i}`)}));const persisted=await save(next=>{next.mapping=mapping;});renderForecast();$('mapping-saved').textContent=persisted?'Your mapping is saved. Forecast outfits are updated.':'Updated for this visit only. Browser storage is blocked.';});
+$('reset-mapping').addEventListener('click',async()=>{await save(next=>{next.mapping=clone(DEFAULT_MAPPING);});renderMapping();renderForecast();$('mapping-saved').textContent='Original mapping restored.';});
 $('export-data').addEventListener('click',()=>download('run-outfit-data.json',JSON.stringify({version:1,exportedAt:new Date().toISOString(),...state},null,2),'application/json'));
 $('delete-data').addEventListener('click',()=>$('confirm-dialog').showModal());
-$('confirm-delete').addEventListener('click',()=>{state=initial();selectedStamp=null;try{localStorage.removeItem(KEY);}catch{}$('confirm-dialog').close();renderLog();renderMapping();loadWeather();toast('Your data has been cleared from this browser.');});
+$('confirm-delete').addEventListener('click',async()=>{await save(next=>{Object.assign(next,initial());});selectedStamp=null;$('confirm-dialog').close();renderLog();renderMapping();loadWeather();toast('Your data has been cleared from this browser.');});
 for(const id of ['install-top','install-settings'])$(id).addEventListener('click',()=>$('install-dialog').showModal());
 $('calendar-reminder').addEventListener('click',calendarReminder);
 window.addEventListener('hashchange',showView);
 window.addEventListener('online',()=>{if(!forecast)loadWeather();});
+window.addEventListener('storage',event=>{
+  if(event.key!==KEY)return;
+  try{const next=event.newValue?JSON.parse(event.newValue):initial();const moved=JSON.stringify(next.location)!==JSON.stringify(state.location);state=next;renderLog();if(moved){selectedStamp=null;loadWeather();}else renderForecast();}catch{}
+});
 renderLog();renderMapping();showView();loadWeather();
