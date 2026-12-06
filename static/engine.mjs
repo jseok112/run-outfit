@@ -20,6 +20,22 @@ export function learningOffset(runs, effort) {
   return {offset:Math.max(-5,Math.min(5,score)), count:rated.length};
 }
 
+export function runStartOptions(hourly, minutes, now) {
+  const quarter=15*60;
+  const first=hourly.time[0],last=hourly.time.at(-1)-minutes*60;
+  const lower=Math.max(first,now-86400);
+  const times=[];
+  for(let t=first+Math.ceil((lower-first)/quarter)*quarter;t<=last;t+=quarter) times.push(t);
+  const defaultTime=times.find(t=>t>=now)??times.at(-1);
+  const current=Math.floor(now/60)*60;
+  const nowTime=current>=first && current<=last?current:null;
+  if(nowTime!==null && !times.includes(nowTime)) {
+    const next=times.findIndex(t=>t>nowTime);
+    times.splice(next===-1?times.length:next,0,nowTime);
+  }
+  return {times,nowTime,defaultTime:defaultTime??nowTime};
+}
+
 export function sampleAt(hourly, stamp) {
   const times=hourly.time;
   if(stamp<times[0] || stamp>times.at(-1)) throw new Error('This run ends beyond the available forecast. Choose an earlier start.');

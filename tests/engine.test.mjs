@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
+import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend,runStartOptions} from '../static/engine.mjs';
 
 function hourly(temp=55,overrides={}) {
   const flat={apparent_temperature:temp,temperature_2m:temp,relative_humidity_2m:40,dew_point_2m:35,wind_speed_10m:5,wind_gusts_10m:8,precipitation_probability:0,precipitation:0,cloud_cover:70,uv_index:1,shortwave_radiation:100,is_day:1,weather_code:3,...overrides};
@@ -55,6 +55,16 @@ test('partial hour weighting does not give short segments equal weight',()=>{
   const data=hourly(55,{apparent_temperature:[0,100,100,100]});
   assert.equal(windowFor(data,1800,90).avg.apparent_temperature,275/3);
 });
+test('quarter-hour starts include now and default to the next quarter within forecast bounds',()=>{
+  const data=hourly(27);
+  const {times,nowTime,defaultTime}=runStartOptions(data,60,29*60+42);
+  assert.equal(nowTime,29*60);
+  assert.equal(defaultTime,30*60);
+  assert.deepEqual(times.slice(0,5),[0,15*60,29*60,30*60,45*60]);
+  assert.equal(times.at(-1),data.time.at(-1)-3600);
+  assert.deepEqual(runStartOptions(data,60,30*60).times.filter(t=>t===30*60),[30*60]);
+});
+
 test('forecast bounds are never silently extrapolated',()=>{
   assert.throws(()=>sampleAt(hourly(),-1),/beyond/);
   assert.throws(()=>windowFor(hourly(),10000,60),/beyond/);

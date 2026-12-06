@@ -1,4 +1,4 @@
-import {DEFAULT_MAPPING,tierFor,windowFor,recommend,weatherName} from './engine.mjs';
+import {DEFAULT_MAPPING,tierFor,windowFor,recommend,weatherName,runStartOptions} from './engine.mjs';
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -63,25 +63,22 @@ async function loadWeather() {
   }catch(error){if(version!==weatherVersion)return;forecast=null;hidden('loading',true);hidden('weather-error',false);$('weather-error').querySelector('span').textContent=error.message;}
 }
 
-function validTimes() {
-  if(!forecast)return [];
-  const end=forecast.hourly.time.at(-1)-Number($('duration').value)*60;
-  return forecast.hourly.time.filter(t=>t<=end && t>=Math.floor(Date.now()/1000)-86400);
-}
+const startOptions=()=>runStartOptions(forecast.hourly,Number($('duration').value),Date.now()/1000);
 
 function setupDays() {
-  const times=validTimes();const keys=[...new Set(times.map(dayKey))];
-  const target=selectedStamp && times.includes(selectedStamp)?selectedStamp:times.find(t=>t>=Date.now()/1000)||times[0];
+  const options=startOptions();const {times,defaultTime}=options;
+  const keys=[...new Set(times.map(dayKey))];
+  const target=times.includes(selectedStamp)?selectedStamp:defaultTime;
   const today=dayKey(Date.now()/1000);
   const tomorrow=dayKey(Date.now()/1000+86400);
   $('run-day').innerHTML=keys.map(key=>{const stamp=times.find(t=>dayKey(t)===key);return `<option value="${esc(key)}">${key===today?'Today':key===tomorrow?'Tomorrow':esc(dateFormat(stamp,{weekday:'short',month:'short',day:'numeric'}))}</option>`;}).join('');
   if(target)$('run-day').value=dayKey(target);
-  $('run-day').disabled=false;setupTimes(target);
+  $('run-day').disabled=false;setupTimes(target,options);
 }
 
-function setupTimes(target=selectedStamp) {
-  const times=validTimes().filter(t=>dayKey(t)===$('run-day').value);
-  $('run-time').innerHTML=times.map(t=>`<option value="${t}">${esc(timeLabel(t))}</option>`).join('');
+function setupTimes(target=selectedStamp,{times,nowTime}=startOptions()) {
+  times=times.filter(t=>dayKey(t)===$('run-day').value);
+  $('run-time').innerHTML=times.map(t=>`<option value="${t}">${t===nowTime?'Now · ':''}${esc(timeLabel(t))}</option>`).join('');
   if(times.includes(target))$('run-time').value=target;
   $('run-time').disabled=false;
   selectedStamp=Number($('run-time').value);
