@@ -39,7 +39,7 @@ export const encodeData=data=>btoa(Array.from(new TextEncoder().encode(JSON.stri
 export const decodeData=content=>JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(content),char=>char.charCodeAt(0))));
 
 export class GitHubRunStore {
-  constructor(token,fetcher=globalThis.fetch) {this.token=token;this.fetcher=fetcher;}
+  constructor(token,fetcher=globalThis.fetch) {this.token=token;this.fetcher=fetcher.bind(globalThis);}
   async request(path,options={}) {
     const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),20000);
     try {

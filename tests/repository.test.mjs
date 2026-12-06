@@ -37,6 +37,11 @@ test('public repository or inaccessible token never receives a write',async()=>{
     await assert.rejects(store.sync(data([run()])));assert.equal(calls,1);
   }
 });
+test('fetch keeps the global receiver required by browser Web IDL',async()=>{
+  const responses=[repo(),file(data([run()]))];
+  const browserFetch=function(){assert.equal(this,globalThis);return Promise.resolve(responses.shift());};
+  await new GitHubRunStore('synthetic',browserFetch).sync(data([run()]));
+});
 test('conflicting SHA retries re-read and merge another device without overwriting',async()=>{
   const calls=[],responses=[repo(),file(data([run('remote')]),'old'),response({},409),file(data([run('remote'),run('other')]),'new'),response({},200)];
   const store=new GitHubRunStore('synthetic',async(url,options)=>{calls.push({url,options});return responses.shift();});
