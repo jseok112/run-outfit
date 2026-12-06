@@ -217,7 +217,9 @@ $('calendar-reminder').addEventListener('click',calendarReminder);
 window.addEventListener('hashchange',showView);
 window.addEventListener('online',()=>{if(!forecast)loadWeather();});
 window.addEventListener('storage',event=>{
-  if(event.key!==KEY)return;
+  // Once persistence fails, this tab owns a session-only copy. Do not replace
+  // its unsaved runs with a different tab's older persisted snapshot.
+  if(event.key!==KEY || !storageOK)return;
   try{const raw=localStorage.getItem(KEY);const next=raw?JSON.parse(raw):initial();const moved=JSON.stringify(next.location)!==JSON.stringify(state.location);state=next;renderLog();if(moved){selectedStamp=null;loadWeather();}else renderForecast();}catch{}
 });
 renderLog();renderMapping();showView();loadWeather();
