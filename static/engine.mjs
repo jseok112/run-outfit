@@ -13,6 +13,14 @@ export function tierFor(temp, mapping=DEFAULT_MAPPING) {
   return mapping.find(t=>temp>=t.min) || mapping[mapping.length-1];
 }
 
+export function feelsLikeLabel(temp) {
+  const rounded=Math.round(temp);
+  if(temp<rounded && DEFAULT_MAPPING.some(tier=>tier.min===rounded)) {
+    return (Math.min(Math.round(temp*10),rounded*10-1)/10).toFixed(1);
+  }
+  return String(rounded);
+}
+
 export function learningOffset(runs, effort) {
   const rated = runs.filter(r=>r.effort===effort && ['cold','right','warm'].includes(r.feedback)).slice(0,12);
   if(rated.length<3) return {offset:0, count:rated.length};

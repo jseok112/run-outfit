@@ -1,4 +1,5 @@
 import {DEFAULT_MAPPING,tierFor,windowFor,recommend,weatherName} from './engine.mjs';
+import {feelsLikeLabel} from './engine.mjs';
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -95,11 +96,13 @@ function renderForecast() {
   try {
     runWindow=windowFor(forecast.hourly,selectedStamp,Number($('duration').value));
     const w=runWindow.avg;
-    $('feels-like').textContent=Math.round(w.apparent_temperature);
+    const feelsLike=feelsLikeLabel(w.apparent_temperature);
+    $('feels-like').textContent=feelsLike;
+    $('feels-like').classList.toggle('precise-temp',feelsLike.includes('.'));
     $('weather-description').textContent=`· ${weatherName(Math.round(w.weather_code),w.is_day>=.5)} · ${deg(w.temperature_2m)} air`;
     $('weather-symbol').textContent=w.is_day<.5?'☾':w.cloud_cover>70?'☁':'☀';
-    $('start-temp').textContent=`${deg(runWindow.start.apparent_temperature)}F`;
-    $('end-temp').textContent=`${deg(runWindow.end.apparent_temperature)}F`;
+    $('start-temp').textContent=`${feelsLikeLabel(runWindow.start.apparent_temperature)}°F`;
+    $('end-temp').textContent=`${feelsLikeLabel(runWindow.end.apparent_temperature)}°F`;
     $('weather-caption').textContent=`${dateFormat(selectedStamp,{weekday:'short'})} · ${timeLabel(selectedStamp)}–${timeLabel(runWindow.end.time)}`;
     $('weather-metrics').innerHTML=metric('Wind · gusts',w.wind_speed_10m===null || runWindow.maxGust===null?'Unavailable':`${Math.round(w.wind_speed_10m)} · ${Math.round(runWindow.maxGust)} mph`,'≋')+metric('Dew point',w.dew_point_2m===null?'Unavailable':`${deg(w.dew_point_2m)}F`,'◌')+metric('Rain chance',runWindow.maxRain===null?'Unavailable':`${Math.round(runWindow.maxRain)}%`,'☂')+metric('Humidity',w.relative_humidity_2m===null?'Unavailable':`${Math.round(w.relative_humidity_2m)}%`,'⋮');
     $('forecast-meta').textContent=`${forecast.timezone.replaceAll('_',' ')} · updated ${dateFormat(forecast.fetched_at,{hour:'numeric',minute:'2-digit'})}`;

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
+import {feelsLikeLabel} from '../static/engine.mjs';
 
 function hourly(temp=55,overrides={}) {
   const flat={apparent_temperature:temp,temperature_2m:temp,relative_humidity_2m:40,dew_point_2m:35,wind_speed_10m:5,wind_gusts_10m:8,precipitation_probability:0,precipitation:0,cloud_cover:70,uv_index:1,shortwave_radiation:100,is_day:1,weather_code:3,...overrides};
@@ -12,6 +13,14 @@ test('personal mapping is exact at all boundaries, including original cotton lay
   for(const tier of DEFAULT_MAPPING){assert.equal(tierFor(tier.min).min,tier.min);if(tier.min!==10)assert.equal(tierFor(tier.min-.01).min,tier.min-10);}
   assert.equal(tierFor(15).top,'Long sleeve + cotton long sleeve');
   assert.equal(tierFor(100).top,'Sports bra');
+});
+test('displayed feels-like temperatures do not round up across outfit cutoffs',()=>{
+  for(const {min} of DEFAULT_MAPPING){
+    assert.equal(feelsLikeLabel(min-.4),`${min-1}.6`);
+    assert.equal(feelsLikeLabel(min-.01),`${min-1}.9`);
+    assert.equal(feelsLikeLabel(min),String(min));
+  }
+  assert.equal(feelsLikeLabel(51.6),'52');
 });
 test('workout uses a 12°F shift and never recommends a colder temperature tier',()=>{
   for(let t=10;t<=95;t++){const easy=outfit(t);const hard=outfit(t,'workout');assert.equal(hard.adjusted-easy.adjusted,12);assert.ok(hard.tier.min>=easy.tier.min);}
