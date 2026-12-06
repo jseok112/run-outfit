@@ -1,0 +1,15 @@
+{
+  "id": "/",
+  "name": "Run outfit",
+  "short_name": "Run outfit",
+  "description": "Your weather, your run, your just-right outfit.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8f7f2",
+  "theme_color": "#194f43",
+  "icons": [
+    {"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

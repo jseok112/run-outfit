@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
+
+function hourly(temp=55,overrides={}) {
+  const flat={apparent_temperature:temp,temperature_2m:temp,relative_humidity_2m:40,dew_point_2m:35,wind_speed_10m:5,wind_gusts_10m:8,precipitation_probability:0,precipitation:0,cloud_cover:70,uv_index:1,shortwave_radiation:100,is_day:1,weather_code:3,...overrides};
+  return {time:[0,3600,7200,10800],...Object.fromEntries(Object.entries(flat).map(([k,v])=>[k,Array.isArray(v)?v:[v,v,v,v]]))};
+}
+const outfit=(temp,effort='easy',weather={},options={})=>recommend(windowFor(hourly(temp,weather),0,60),effort,options);
+
+test('personal mapping is exact at all boundaries, including original cotton layer',()=>{
+  for(const tier of DEFAULT_MAPPING){assert.equal(tierFor(tier.min).min,tier.min);if(tier.min!==10)assert.equal(tierFor(tier.min-.01).min,tier.min-10);}
+  assert.equal(tierFor(15).top,'Long sleeve + cotton long sleeve');
+  assert.equal(tierFor(100).top,'Sports bra');
+});
+test('workout uses a 12°F shift and never recommends a colder temperature tier',()=>{
+  for(let t=10;t<=95;t++){const easy=outfit(t);const hard=outfit(t,'workout');assert.equal(hard.adjusted-easy.adjusted,12);assert.ok(hard.tier.min>=easy.tier.min);}
+  assert.equal(outfit(55,'workout').tier.top,'T-shirt');
+});
+test('humidity / dew point warn without double-counting apparent temperature',()=>{
+  const muggy=outfit(70,'easy',{dew_point_2m:65,relative_humidity_2m:90});
+  assert.equal(muggy.adjusted,70);assert.match(muggy.reasons.join(),/Muggy/);assert.ok(muggy.alerts.length);
+});
+test('solar radiation is already in apparent temperature and is never counted twice',()=>{
+  const sunny=outfit(56,'easy',{shortwave_radiation:500,cloud_cover:10});
+  assert.equal(sunny.tier.min,50);assert.equal(sunny.adjusted,56);assert.match(sunny.reasons.join(),/already in feels-like/);
+  assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:10,is_day:0}).tier.min,50);
+  assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:90}).tier.min,50);
+});
+test('strong gusts add a layer without double-counting wind chill',()=>{
+  const result=outfit(45,'easy',{wind_gusts_10m:22});assert.equal(result.adjusted,45);assert.equal(result.tier.layer,'Pack a wind layer');
+  assert.equal(outfit(75,'easy',{wind_gusts_10m:22}).tier.layer,'');
+});
+test('rain replaces cotton, adds a brim and a shell in cold weather',()=>{
+  const result=outfit(15,'easy',{precipitation_probability:65});
+  assert.equal(result.tier.top,'Long sleeve + non-cotton long sleeve');
+  assert.equal(result.tier.layer,'Wind / rain shell');assert.ok(result.accessories.includes('Brimmed hat'));
+});
+test('cold accessories are added progressively in the stated order',()=>{
+  assert.deepEqual(outfit(39).accessories,['Gloves']);
+  assert.deepEqual(outfit(35).accessories,['Gloves','Buff']);
+  assert.deepEqual(outfit(32).accessories,['Gloves','Buff','Warm headband']);
+  assert.deepEqual(outfit(20).accessories,['Gloves','Buff','Warm headband']);
+});
+test('darkness at either end adds visibility gear; UV adds sunscreen',()=>{
+  assert.ok(outfit(55,'easy',{is_day:[0,1,1,1]}).accessories.includes('Reflective gear + headlamp'));
+  assert.ok(outfit(55,'easy',{uv_index:5}).accessories.includes('Sunscreen'));
+});
+test('window interpolates boundaries and reports tier changes over a warming run',()=>{
+  const data=hourly(55,{apparent_temperature:[45,55,65,75]});
+  assert.equal(sampleAt(data,1800).apparent_temperature,50);
+  const window=windowFor(data,1800,90);assert.equal(window.end.apparent_temperature,65);assert.equal(window.avg.apparent_temperature,57.5);
+  const result=recommend(window,'easy');assert.ok(result.changing);assert.equal(result.startTier.min,50);assert.equal(result.endTier.min,60);
+});
+test('partial hour weighting does not give short segments equal weight',()=>{
+  const data=hourly(55,{apparent_temperature:[0,100,100,100]});
+  assert.equal(windowFor(data,1800,90).avg.apparent_temperature,275/3);
+});
+test('forecast bounds are never silently extrapolated',()=>{
+  assert.throws(()=>sampleAt(hourly(),-1),/beyond/);
+  assert.throws(()=>windowFor(hourly(),10000,60),/beyond/);
+});
+test('missing apparent temperature blocks a false recommendation',()=>assert.throws(()=>sampleAt(hourly(55,{apparent_temperature:null}),0),/missing/));
+test('feedback waits for 3 rated runs, stays effort-specific and is capped',()=>{
+  const run=(feedback,effort='easy')=>({feedback,effort});
+  assert.equal(learningOffset([run('warm'),run('warm')],'easy').offset,0);
+  assert.equal(learningOffset([run('warm'),run('warm'),run('warm')],'easy').offset,5);
+  assert.equal(learningOffset([run('cold'),run('cold'),run('cold')],'easy').offset,-5);
+  assert.equal(learningOffset([run('warm'),run('warm'),run('warm')],'workout').offset,0);
+  assert.equal(learningOffset([run('warm'),run('cold'),run('right')],'easy').offset,0);
+  assert.equal(learningOffset(Array.from({length:20},()=>run('right')),'easy').count,12);
+});
+test('feedback shifts warmer runners into lighter clothing and preserves original mapping',()=>{
+  const runs=Array.from({length:3},()=>({effort:'easy',feedback:'warm'}));
+  assert.equal(outfit(57,'easy',{}, {runs}).tier.top,'T-shirt');
+  assert.equal(DEFAULT_MAPPING[0].top,'Sports bra');
+});
+test('below-range cold, extreme gusts, heat and storms produce actionable advisories',()=>{
+  assert.match(outfit(-5).alerts.join(),/mapped range/);
+  assert.match(outfit(95).alerts.join(),/High heat/);
+  assert.match(outfit(55,'easy',{wind_gusts_10m:40}).alerts.join(),/Strong gusts/);
+  assert.match(outfit(55,'easy',{weather_code:95}).alerts.join(),/Thunderstorms/);
+});
+test('preceding-hour hazards exclude the hour before a run and preserve partial-hour maxima',()=>{
+  const old=hourly(55,{wind_gusts_10m:[40,40,8,8],precipitation_probability:[90,90,0,0],precipitation:[1,1,0,0],weather_code:[95,95,0,0]});
+  const oldWindow=windowFor(old,3600,30);
+  assert.equal(oldWindow.maxGust,8);assert.equal(oldWindow.maxRain,0);assert.equal(oldWindow.hasStorm,false);assert.equal(oldWindow.avg.weather_code,0);
+  const incoming=hourly(55,{wind_gusts_10m:[8,8,40,8],precipitation_probability:[0,0,90,0],weather_code:[0,0,95,0]});
+  const incomingWindow=windowFor(incoming,3600,10);
+  assert.equal(incomingWindow.maxGust,40);assert.equal(incomingWindow.maxRain,90);assert.equal(incomingWindow.hasStorm,true);
+  assert.match(recommend(incomingWindow,'easy').alerts.join(),/Thunderstorms/);
+});
