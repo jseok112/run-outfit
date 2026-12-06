@@ -1,4 +1,5 @@
-import {DEFAULT_MAPPING,tierFor,windowFor,recommend,weatherName} from './engine.mjs';
+import {DEFAULT_MAPPING,windowFor,recommend,weatherName} from './engine.mjs';
+import {garmentKind,garmentSvg} from './garments.mjs';
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -46,12 +47,14 @@ async function getJSON(url) {
 
 function showLocation() {
   $('location-name').textContent=location().name;
-  $('location-example').textContent=state.location ? [location().admin1,location().country].filter(Boolean).join(', ')||'Saved on this device' : 'Example location · change to yours';
+  $('location-example').textContent=state.location?'':'Example';
+  hidden('location-example',Boolean(state.location));
 }
 
 async function loadWeather() {
   const version=++weatherVersion;
   forecast=null;runWindow=null;outfits={};$('duration').disabled=true;
+  hidden('details-content',true);hidden('details-empty',false);
   showLocation();hidden('loading',false);hidden('weather-error',true);hidden('forecast-content',true);
   $('run-day').disabled=true;$('run-time').disabled=true;
   try {
@@ -95,34 +98,37 @@ function renderForecast() {
   try {
     runWindow=windowFor(forecast.hourly,selectedStamp,Number($('duration').value));
     const w=runWindow.avg;
+    $('air-temp').textContent=Math.round(w.temperature_2m);
     $('feels-like').textContent=Math.round(w.apparent_temperature);
-    $('weather-description').textContent=`· ${weatherName(Math.round(w.weather_code),w.is_day>=.5)} · ${deg(w.temperature_2m)} air`;
-    $('weather-symbol').textContent=w.is_day<.5?'☾':w.cloud_cover>70?'☁':'☀';
-    $('start-temp').textContent=`${deg(runWindow.start.apparent_temperature)}F`;
-    $('end-temp').textContent=`${deg(runWindow.end.apparent_temperature)}F`;
-    $('weather-caption').textContent=`${dateFormat(selectedStamp,{weekday:'short'})} · ${timeLabel(selectedStamp)}–${timeLabel(runWindow.end.time)}`;
+    $('weather-description').textContent=weatherName(Math.round(w.weather_code),w.is_day>=.5);
+    $('start-temp').textContent=`${deg(runWindow.start.temperature_2m)}F`;
+    $('end-temp').textContent=`${deg(runWindow.end.temperature_2m)}F`;
+    $('start-feels').textContent=`Feels like ${deg(runWindow.start.apparent_temperature)}F`;
+    $('end-feels').textContent=`Feels like ${deg(runWindow.end.apparent_temperature)}F`;
+    $('weather-caption').textContent=`${location().name}${state.location?'':' (example)'} · ${dateFormat(selectedStamp,{weekday:'short',month:'short',day:'numeric'})} · ${timeLabel(selectedStamp)}–${timeLabel(runWindow.end.time)}`;
+    $('run-summary').textContent=`${$('run-day').selectedOptions[0].textContent} · ${timeLabel(selectedStamp)} · ${$('duration').value} min`;
     $('weather-metrics').innerHTML=metric('Wind · gusts',w.wind_speed_10m===null || runWindow.maxGust===null?'Unavailable':`${Math.round(w.wind_speed_10m)} · ${Math.round(runWindow.maxGust)} mph`,'≋')+metric('Dew point',w.dew_point_2m===null?'Unavailable':`${deg(w.dew_point_2m)}F`,'◌')+metric('Rain chance',runWindow.maxRain===null?'Unavailable':`${Math.round(runWindow.maxRain)}%`,'☂')+metric('Humidity',w.relative_humidity_2m===null?'Unavailable':`${Math.round(w.relative_humidity_2m)}%`,'⋮');
     $('forecast-meta').textContent=`${forecast.timezone.replaceAll('_',' ')} · updated ${dateFormat(forecast.fetched_at,{hour:'numeric',minute:'2-digit'})}`;
     outfits={};
     for(const effort of ['easy','workout'])outfits[effort]=recommend(runWindow,effort,{mapping:state.mapping,runs:state.runs,minutes:Number($('duration').value)});
     $('outfits').innerHTML=['easy','workout'].map(outfitCard).join('');
+    $('outfit-reasons').innerHTML=['easy','workout'].map(effort=>{
+      const o=outfits[effort];
+      return `<section><h2>${effort==='easy'?'Easy run':'Workout'}</h2><ul>${o.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>${o.changing?`<p class="muted small">Start: ${esc(o.startTier.top)} + ${esc(o.startTier.bottom)}. Finish: ${esc(o.endTier.top)} + ${esc(o.endTier.bottom)}.</p>`:''}</section>`;
+    }).join('');
+    $('save-options').innerHTML=['easy','workout'].map(effort=>`<button class="outline-button" data-save="${effort}" ${state.location?'':'disabled'}>Save ${effort==='easy'?'easy run':'workout'}</button>`).join('')+(!state.location?'<p class="example-save-note">Choose your location on the outfit screen to save</p>':'');
     const alerts=[...new Set(Object.values(outfits).flatMap(o=>o.alerts))];
     $('run-advisories').innerHTML=alerts.map(s=>`<p>${esc(s)}</p>`).join('');hidden('run-advisories',!alerts.length);
+    const important=alerts.filter(s=>/High heat|Below your mapped|Strong gusts|Thunderstorms/.test(s));
+    $('home-advisory').textContent=important.join(' ');hidden('home-advisory',!important.length);
     $('learning-summary').textContent='After 3 rated runs of the same effort, your check-ins can nudge suggestions warmer or lighter by up to 5°F. Sweat notes are saved for later insights, not used to predict cycles.';
-    hidden('forecast-content',false);hidden('weather-error',true);
-  }catch(error){hidden('forecast-content',true);hidden('weather-error',false);$('weather-error').querySelector('span').textContent=error.message;}
-}
-
-function garmentSvg(type) {
-  if(type==='top')return '<svg viewBox="0 0 110 110" fill="none" aria-hidden="true"><path d="M36 18 15 32l12 23 12-6v43h36V49l12 6 12-23-23-14c-4 10-12 13-20 13s-15-3-20-13Z" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M39 49V30m36 19V30M40 81h34" stroke="currentColor" stroke-width="1.5" opacity=".5"/></svg>';
-  if(type==='shorts')return '<svg viewBox="0 0 110 110" fill="none" aria-hidden="true"><path d="M29 24h54l7 59-29 5-6-36-5 36-29-5 8-59Z" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M29 32h54M55 33v18m-8-18 5 10m11-10-5 10" stroke="currentColor" stroke-width="1.5" opacity=".5"/></svg>';
-  return '<svg viewBox="0 0 110 110" fill="none" aria-hidden="true"><path d="M33 15h46l-4 80H59l-4-52-4 52H35l-2-80Z" fill="currentColor" fill-opacity=".12" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M33 24h46M36 81h15m9 0h15" stroke="currentColor" stroke-width="1.5" opacity=".5"/></svg>';
+    hidden('forecast-content',false);hidden('weather-error',true);hidden('details-content',false);hidden('details-empty',true);
+  }catch(error){hidden('forecast-content',true);hidden('details-content',true);hidden('details-empty',false);hidden('weather-error',false);$('weather-error').querySelector('span').textContent=error.message;}
 }
 
 function outfitCard(effort) {
   const o=outfits[effort],isEasy=effort==='easy';
-  const changing=o.changing?`<p class="changing-note">Start: ${esc(o.startTier.top)} + ${esc(o.startTier.bottom)}. Finish: ${esc(o.endTier.top)} + ${esc(o.endTier.bottom)}. Plan a layer change.</p>`:'';
-  return `<article class="outfit-card ${isEasy?'easy-card':'workout-card'}"><div class="outfit-heading"><div><span class="eyebrow">${isEasy?'KEEP IT COMFORTABLE':'TURN UP THE EFFORT'}</span><h3>${isEasy?'Easy run':'Hard workout'}</h3></div><span class="effort-symbol" aria-hidden="true">${isEasy?'↝':'↗'}</span></div><div class="garment-art">${garmentSvg('top')}${garmentSvg(o.tier.bottom==='Shorts'?'shorts':'leggings')}</div><div class="outfit-items"><div><span class="item-label">ON TOP</span><strong>${esc(o.tier.top)}</strong></div><div><span class="item-label">ON BOTTOM</span><strong>${esc(o.tier.bottom)}</strong></div>${o.tier.layer?`<div><span class="item-label">LAYER</span><strong>${esc(o.tier.layer)}</strong></div>`:''}</div>${o.accessories.length?`<div class="extras"><span class="item-label">BRING ALONG</span><p>${o.accessories.map(esc).join(' · ')}</p></div>`:''}<div class="outfit-reasons">${o.reasons.map(r=>`<p><span aria-hidden="true">↳</span> ${esc(r)}</p>`).join('')}${changing}</div><button class="save-run-button ${isEasy?'primary-button':'outline-button'}" data-save="${effort}" ${!state.location?'disabled':''}>Save ${isEasy?'easy run':'workout'} <span aria-hidden="true">+</span></button>${!state.location?'<p class="example-save-note">Choose your location to save</p>':''}</article>`;
+  return `<article class="outfit-card ${isEasy?'easy-card':'workout-card'}"><div class="outfit-heading"><h2>${isEasy?'Easy run':'Workout'}</h2></div><div class="garment-art">${garmentSvg(garmentKind(o.tier.top))}${garmentSvg(o.tier.bottom==='Shorts'?'shorts':'leggings')}</div><p class="garment-name">${esc(o.tier.top)}</p><p class="garment-name">${esc(o.tier.bottom)}</p>${o.tier.layer?`<p class="worn-layer">${esc(o.tier.layer)}</p>`:''}${o.accessories.length?`<p class="worn-extras">${o.accessories.map(esc).join(' · ')}</p>`:''}</article>`;
 }
 
 async function saveRun(effort) {
@@ -153,16 +159,16 @@ function openFeedback(id) {
 function renderMapping() {
   const topChoices=['Sports bra','Tank top','T-shirt','Long sleeve','Long / short sleeve','Long sleeve + cotton long sleeve'];
   const bottomChoices=['Shorts','Leggings','Thermal leggings'];
-  const layerChoices=['','Wind layer'];
   const select=(choices,value,name,label)=>`<select name="${name}" aria-label="${esc(label)}">${[...new Set([...choices,value])].map(s=>`<option value="${esc(s)}" ${s===value?'selected':''}>${esc(s||'No layer')}</option>`).join('')}</select>`;
-  $('mapping-rows').innerHTML=state.mapping.map((t,i)=>`<fieldset class="mapping-row"><legend>${esc(t.label)}</legend><label><span class="item-label">TOP</span>${select(topChoices,t.top,`top-${i}`,`${t.label} top`)}</label><label><span class="item-label">BOTTOM</span>${select(bottomChoices,t.bottom,`bottom-${i}`,`${t.label} bottom`)}</label><label><span class="item-label">LAYER</span>${select(layerChoices,t.layer,`layer-${i}`,`${t.label} layer`)}</label></fieldset>`).join('');
+  $('mapping-rows').innerHTML=state.mapping.map((t,i)=>`<fieldset class="mapping-row"><legend>${esc(t.label)}</legend><label><span class="item-label">TOP</span>${select(topChoices,t.top,`top-${i}`,`${t.label} top`)}</label><label><span class="item-label">BOTTOM</span>${select(bottomChoices,t.bottom,`bottom-${i}`,`${t.label} bottom`)}</label></fieldset>`).join('');
 }
 
 function navigate(view) {if(window.location.hash!==`#${view}`)window.location.hash=view;else showView();}
 function showView() {
-  const view=['log','settings'].includes(window.location.hash.slice(1))?window.location.hash.slice(1):'plan';
-  for(const name of ['plan','log','settings'])hidden(`${name}-view`,view!==name);
-  document.querySelectorAll('[data-view]').forEach(a=>{a.classList.toggle('active',a.dataset.view===view);if(a.dataset.view===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+  const view=['log','settings','details'].includes(window.location.hash.slice(1))?window.location.hash.slice(1):'plan';
+  for(const name of ['plan','log','settings','details'])hidden(`${name}-view`,view!==name);
+  const tab=view==='details'?'plan':view;
+  document.querySelectorAll('[data-view]').forEach(a=>{a.classList.toggle('active',a.dataset.view===tab);if(a.dataset.view===tab)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
   if(view==='log')renderLog();if(view==='settings')renderMapping();window.scrollTo(0,0);
 }
 
@@ -183,6 +189,7 @@ function calendarReminder() {
 }
 
 $('location-button').addEventListener('click',()=>{$('location-dialog').showModal();$('city-search').focus();});
+$('plan-settings').addEventListener('click',()=>$('plan-dialog').showModal());
 $('location-search').addEventListener('submit',async event=>{
   event.preventDefault();const version=++searchVersion;const query=$('city-search').value.trim();$('location-results').replaceChildren();$('location-status').textContent='Searching…';
   try {const data=await getJSON(`/api/locations?q=${encodeURIComponent(query)}`);if(version!==searchVersion)return;
@@ -201,18 +208,18 @@ $('run-day').addEventListener('change',()=>{setupTimes();renderForecast();});
 $('run-time').addEventListener('change',renderForecast);
 $('duration').addEventListener('change',()=>{if(forecast){setupDays();renderForecast();}});
 $('refresh-weather').addEventListener('click',loadWeather);$('retry-weather').addEventListener('click',loadWeather);
-$('outfits').addEventListener('click',event=>{const button=event.target.closest('[data-save]');if(button)saveRun(button.dataset.save);});
+$('save-options').addEventListener('click',event=>{const button=event.target.closest('[data-save]');if(button)saveRun(button.dataset.save);});
 $('run-list').addEventListener('click',async event=>{const feedback=event.target.closest('[data-feedback]');const remove=event.target.closest('[data-delete-run]');if(feedback)openFeedback(feedback.dataset.feedback);if(remove){await save(next=>{next.runs=next.runs.filter(r=>r.id!==remove.dataset.deleteRun);});renderLog();renderForecast();toast('Run removed from this device.');}});
 $('feedback-form').addEventListener('submit',async event=>{
   event.preventDefault();const run=state.runs.find(r=>r.id===feedbackId);if(!run)return;
   const data=new FormData(event.target);const changes={feedback:data.get('feeling'),sweat:$('extra-sweat').checked,note:$('run-note').value.trim(),actualOutfit:$('actual-outfit').value.trim()};const persisted=await save(next=>{const latest=next.runs.find(r=>r.id===feedbackId);if(latest)Object.assign(latest,changes);});$('feedback-dialog').close();renderLog();renderForecast();toast(persisted?'Check-in saved. A little wiser for next time.':'Check-in kept for this visit only. Storage is blocked.');
 });
-$('mapping-form').addEventListener('submit',async event=>{event.preventDefault();const data=new FormData(event.target);const mapping=state.mapping.map((t,i)=>({...t,top:data.get(`top-${i}`),bottom:data.get(`bottom-${i}`),layer:data.get(`layer-${i}`)}));const persisted=await save(next=>{next.mapping=mapping;});renderForecast();$('mapping-saved').textContent=persisted?'Your mapping is saved. Forecast outfits are updated.':'Updated for this visit only. Browser storage is blocked.';});
+$('mapping-form').addEventListener('submit',async event=>{event.preventDefault();const data=new FormData(event.target);const mapping=state.mapping.map((t,i)=>({...t,top:data.get(`top-${i}`),bottom:data.get(`bottom-${i}`)}));const persisted=await save(next=>{next.mapping=mapping;});renderForecast();$('mapping-saved').textContent=persisted?'Your mapping is saved. Forecast outfits are updated.':'Updated for this visit only. Browser storage is blocked.';});
 $('reset-mapping').addEventListener('click',async()=>{await save(next=>{next.mapping=clone(DEFAULT_MAPPING);});renderMapping();renderForecast();$('mapping-saved').textContent='Original mapping restored.';});
 $('export-data').addEventListener('click',()=>download('run-outfit-data.json',JSON.stringify({version:1,exportedAt:new Date().toISOString(),...state},null,2),'application/json'));
 $('delete-data').addEventListener('click',()=>$('confirm-dialog').showModal());
 $('confirm-delete').addEventListener('click',async()=>{await save(next=>{Object.assign(next,initial());});selectedStamp=null;$('confirm-dialog').close();renderLog();renderMapping();loadWeather();toast('Your data has been cleared from this browser.');});
-for(const id of ['install-top','install-settings'])$(id).addEventListener('click',()=>$('install-dialog').showModal());
+$('install-settings').addEventListener('click',()=>$('install-dialog').showModal());
 $('calendar-reminder').addEventListener('click',calendarReminder);
 window.addEventListener('hashchange',showView);
 window.addEventListener('online',()=>{if(!forecast)loadWeather();});

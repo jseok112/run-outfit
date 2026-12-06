@@ -62,7 +62,17 @@ export function windowFor(hourly,start,minutes) {
   const precipCodes=buckets.map(b=>hourly.weather_code[b.i]).filter(c=>c>=51);
   const instantCodes=samples.map(s=>s.weather_code).filter(c=>c!==null && c<51);
   avg.weather_code=Math.max(0,...precipCodes,...instantCodes);
+  // Measure time in sustained wind, not the worst gust anywhere in the window.
+  let windySeconds=0;
+  for(let i=1;i<samples.length;i++) {
+    const a=samples[i-1].wind_speed_10m,b=samples[i].wind_speed_10m;
+    if(a===null || b===null)continue;
+    const seconds=samples[i].time-samples[i-1].time;
+    if(a>=15 && b>=15)windySeconds+=seconds;
+    else if((a<15)!==(b<15))windySeconds+=seconds*(Math.max(a,b)-15)/Math.abs(b-a);
+  }
   return {start:samples[0],end:samples.at(-1),samples,avg,
+    strongWindFraction:windySeconds/(end-start),
     hasStorm:precipCodes.some(c=>c>=95),
     maxGust:max('wind_gusts_10m',true),maxRain:max('precipitation_probability',true),
     maxPrecip:max('precipitation',true),maxUV:max('uv_index')};
@@ -76,15 +86,17 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   const effortShift=effort==='workout'?12:0;
   const adjusted=w.apparent_temperature+effortShift+personal.offset;
   const tier={...tierFor(adjusted,mapping)};
+  // A wind layer is worn for a windy run, never a default extra to carry.
+  if(/wind/i.test(tier.layer))tier.layer='';
   const accessories=[];
   const reasons=[];
   const alerts=[];
   if(strongSun) reasons.push('Strong sun · already in feels-like');
   if(effortShift) reasons.push('Harder effort · less insulation');
-  if(w.dew_point_2m>=60) {reasons.push('Muggy air · expect more sweat');alerts.push('Bring water; sweat may evaporate slowly.');}
-  if(window.maxGust>15 && adjusted<60) {
-    if(!tier.layer) tier.layer='Pack a wind layer';
-    reasons.push('Gusty stretches · block the wind');
+  if(w.dew_point_2m>=60) {reasons.push('Muggy air · expect more sweat');alerts.push('Muggy air can make cooling harder.');}
+  if(window.strongWindFraction>=.5 && adjusted<60) {
+    if(!tier.layer)tier.layer='Wind layer';
+    reasons.push('Strong wind for much of the run · wear a wind layer');
   }
   if(window.maxRain>=40 || window.maxPrecip>=.01) {
     accessories.push('Brimmed hat');reasons.push('Rain possible · skip cotton');
@@ -96,7 +108,7 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   if(adjusted<=32) accessories.push('Warm headband');
   if(window.samples.some(s=>s.is_day===0)) accessories.push('Reflective gear + headlamp');
   if(window.maxUV>=3) accessories.push('Sunscreen');
-  if(minutes>=90) reasons.push('Longer run · choose layers you can shed');
+  if(minutes>=90) reasons.push('Longer run · compare start and finish');
   if(personal.offset) reasons.push(`Your feedback · ${personal.offset>0?'lighter':'warmer'} by ${Math.abs(personal.offset)}°F`);
   if(!reasons.length) reasons.push('Your usual feels-like mapping');
   if(w.temperature_2m>=90 || w.apparent_temperature>=95) alerts.push('High heat: consider a cooler time or an indoor run.');
