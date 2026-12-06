@@ -106,7 +106,6 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   if(adjusted<40) accessories.push('Gloves');
   if(adjusted<=35) accessories.push('Buff');
   if(adjusted<=32) accessories.push('Warm headband');
-  if(window.samples.some(s=>s.is_day===0)) accessories.push('Reflective gear + headlamp');
   if(window.maxUV>=3) accessories.push('Sunscreen');
   if(minutes>=90) reasons.push('Longer run · compare start and finish');
   if(personal.offset) reasons.push(`Your feedback · ${personal.offset>0?'lighter':'warmer'} by ${Math.abs(personal.offset)}°F`);
