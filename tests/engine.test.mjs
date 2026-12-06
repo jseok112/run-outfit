@@ -80,3 +80,12 @@ test('below-range cold, extreme gusts, heat and storms produce actionable adviso
   assert.match(outfit(55,'easy',{wind_gusts_10m:40}).alerts.join(),/Strong gusts/);
   assert.match(outfit(55,'easy',{weather_code:95}).alerts.join(),/Thunderstorms/);
 });
+test('preceding-hour hazards exclude the hour before a run and preserve partial-hour maxima',()=>{
+  const old=hourly(55,{wind_gusts_10m:[40,40,8,8],precipitation_probability:[90,90,0,0],precipitation:[1,1,0,0],weather_code:[95,95,0,0]});
+  const oldWindow=windowFor(old,3600,30);
+  assert.equal(oldWindow.maxGust,8);assert.equal(oldWindow.maxRain,0);assert.equal(oldWindow.hasStorm,false);assert.equal(oldWindow.avg.weather_code,0);
+  const incoming=hourly(55,{wind_gusts_10m:[8,8,40,8],precipitation_probability:[0,0,90,0],weather_code:[0,0,95,0]});
+  const incomingWindow=windowFor(incoming,3600,10);
+  assert.equal(incomingWindow.maxGust,40);assert.equal(incomingWindow.maxRain,90);assert.equal(incomingWindow.hasStorm,true);
+  assert.match(recommend(incomingWindow,'easy').alerts.join(),/Thunderstorms/);
+});

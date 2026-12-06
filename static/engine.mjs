@@ -49,10 +49,23 @@ export function windowFor(hourly,start,minutes) {
     }
     avg[key]=weight?sum/weight:null;
   }
-  const max=key=>{const values=samples.map(s=>s[key]).filter(v=>v!==null);return values.length?Math.max(...values):null;};
+  // Open-Meteo labels these aggregates at the END of their preceding hour.
+  // Include every overlapping bucket whole for hazard maxima; use overlap
+  // weights for means. Never interpolate a gust maximum or rain probability.
+  const buckets=hourly.time.map((time,i)=>({i,weight:Math.max(0,Math.min(time,end)-Math.max(time-3600,start))})).filter(b=>b.weight>0);
+  for(const key of ['wind_gusts_10m','precipitation_probability','precipitation','shortwave_radiation']) {
+    const usable=buckets.filter(b=>hourly[key][b.i]!==null);
+    const weight=usable.reduce((n,b)=>n+b.weight,0);
+    avg[key]=weight?usable.reduce((n,b)=>n+hourly[key][b.i]*b.weight,0)/weight:null;
+  }
+  const max=(key,interval=false)=>{const values=(interval?buckets.map(b=>hourly[key][b.i]):samples.map(s=>s[key])).filter(v=>v!==null);return values.length?Math.max(...values):null;};
+  const precipCodes=buckets.map(b=>hourly.weather_code[b.i]).filter(c=>c>=51);
+  const instantCodes=samples.map(s=>s.weather_code).filter(c=>c!==null && c<51);
+  avg.weather_code=Math.max(0,...precipCodes,...instantCodes);
   return {start:samples[0],end:samples.at(-1),samples,avg,
-    maxGust:max('wind_gusts_10m'),maxRain:max('precipitation_probability'),
-    maxPrecip:max('precipitation'),maxUV:max('uv_index')};
+    hasStorm:precipCodes.some(c=>c>=95),
+    maxGust:max('wind_gusts_10m',true),maxRain:max('precipitation_probability',true),
+    maxPrecip:max('precipitation',true),maxUV:max('uv_index')};
 }
 
 export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes=60}={}) {
@@ -88,7 +101,7 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   if(w.temperature_2m>=90 || w.apparent_temperature>=95) alerts.push('High heat: consider a cooler time or an indoor run.');
   if(w.apparent_temperature<10) alerts.push('Below your mapped range: extra cold-weather planning needed.');
   if(window.maxGust>=35) alerts.push('Strong gusts: consider a sheltered route or indoor run.');
-  if(window.samples.some(s=>s.weather_code>=95)) alerts.push('Thunderstorms forecast: move the run indoors or choose another time.');
+  if(window.hasStorm) alerts.push('Thunderstorms forecast: move the run indoors or choose another time.');
   const endpoint=s=>tierFor(s.apparent_temperature+sun+effortShift+personal.offset,mapping);
   return {effort,tier,accessories:[...new Set(accessories)],reasons,alerts,
     adjusted,personal,sun,effortShift,
