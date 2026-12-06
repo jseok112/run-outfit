@@ -23,6 +23,12 @@ class AppTests(unittest.TestCase):
                 self.assertEqual(self.client.get(f"/api/forecast?{params}").status_code, 400)
             get.assert_not_called()
 
+    def test_run_advisories_appear_between_forecast_and_outfits(self):
+        with self.client.get("/") as response:
+            shell = response.get_data(as_text=True)
+        self.assertLess(shell.index('class="weather-panel"'), shell.index('id="run-advisories"'))
+        self.assertLess(shell.index('id="run-advisories"'), shell.index('id="outfits"'))
+
     def test_search_validation_and_empty_results(self):
         self.assertEqual(self.client.get("/api/locations?q=a").status_code, 400)
         with patch("app.upstream", return_value={"results": []}):
