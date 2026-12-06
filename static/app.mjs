@@ -116,7 +116,6 @@ function renderForecast() {
       const o=outfits[effort];
       return `<section><h2>${effort==='easy'?'Easy run':'Workout'}</h2><ul>${o.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>${o.changing?`<p class="muted small">Start: ${esc(o.startTier.top)} + ${esc(o.startTier.bottom)}. Finish: ${esc(o.endTier.top)} + ${esc(o.endTier.bottom)}.</p>`:''}</section>`;
     }).join('');
-    $('save-options').innerHTML=['easy','workout'].map(effort=>`<button class="outline-button" data-save="${effort}" ${state.location?'':'disabled'}>Save ${effort==='easy'?'easy run':'workout'}</button>`).join('')+(!state.location?'<p class="example-save-note">Choose your location on the outfit screen to save</p>':'');
     const alerts=[...new Set(Object.values(outfits).flatMap(o=>o.alerts))];
     $('run-advisories').innerHTML=alerts.map(s=>`<p>${esc(s)}</p>`).join('');hidden('run-advisories',!alerts.length);
     const important=alerts.filter(s=>/High heat|Below your mapped|Strong gusts|Thunderstorms/.test(s));
@@ -128,11 +127,12 @@ function renderForecast() {
 
 function outfitCard(effort) {
   const o=outfits[effort],isEasy=effort==='easy';
-  return `<article class="outfit-card ${isEasy?'easy-card':'workout-card'}"><div class="outfit-heading"><h2>${isEasy?'Easy run':'Workout'}</h2></div><div class="garment-art">${garmentSvg(garmentKind(o.tier.top))}${garmentSvg(o.tier.bottom==='Shorts'?'shorts':'leggings')}</div><p class="garment-name">${esc(o.tier.top)}</p><p class="garment-name">${esc(o.tier.bottom)}</p>${o.tier.layer?`<p class="worn-layer">${esc(o.tier.layer)}</p>`:''}${o.accessories.length?`<p class="worn-extras">${o.accessories.map(esc).join(' · ')}</p>`:''}</article>`;
+  return `<button type="button" class="outfit-card ${isEasy?'easy-card':'workout-card'}" data-save="${effort}"><span class="outfit-heading">${isEasy?'Easy run':'Workout'}</span><span class="garment-art">${garmentSvg(garmentKind(o.tier.top))}${garmentSvg(o.tier.bottom==='Shorts'?'shorts':'leggings')}</span><span class="garment-name">${esc(o.tier.top)}</span><span class="garment-name">${esc(o.tier.bottom)}</span>${o.tier.layer?`<span class="worn-layer">${esc(o.tier.layer)}</span>`:''}${o.accessories.length?`<span class="worn-extras">${o.accessories.map(esc).join(' · ')}</span>`:''}<span class="outfit-action">Choose →<span class="sr-only"> and save to run log</span></span></button>`;
 }
 
 async function saveRun(effort) {
-  if(!state.location || !runWindow || !outfits[effort])return;
+  if(!state.location){$('location-dialog').showModal();toast('Choose your location first.');return;}
+  if(!runWindow || !outfits[effort])return;
   const duplicate=state.runs.find(r=>r.start===selectedStamp && r.effort===effort && r.location.latitude===location().latitude && r.location.longitude===location().longitude);
   if(duplicate){toast('This run is already in your log.');navigate('log');return;}
   const o=outfits[effort];
@@ -208,7 +208,7 @@ $('run-day').addEventListener('change',()=>{setupTimes();renderForecast();});
 $('run-time').addEventListener('change',renderForecast);
 $('duration').addEventListener('change',()=>{if(forecast){setupDays();renderForecast();}});
 $('refresh-weather').addEventListener('click',loadWeather);$('retry-weather').addEventListener('click',loadWeather);
-$('save-options').addEventListener('click',event=>{const button=event.target.closest('[data-save]');if(button)saveRun(button.dataset.save);});
+$('outfits').addEventListener('click',event=>{const button=event.target.closest('[data-save]');if(button)saveRun(button.dataset.save);});
 $('run-list').addEventListener('click',async event=>{const feedback=event.target.closest('[data-feedback]');const remove=event.target.closest('[data-delete-run]');if(feedback)openFeedback(feedback.dataset.feedback);if(remove){await save(next=>{next.runs=next.runs.filter(r=>r.id!==remove.dataset.deleteRun);});renderLog();renderForecast();toast('Run removed from this device.');}});
 $('feedback-form').addEventListener('submit',async event=>{
   event.preventDefault();const run=state.runs.find(r=>r.id===feedbackId);if(!run)return;

@@ -11,17 +11,17 @@ main{max-width:700px;padding:24px 24px 100px}
 .air-temperature{font-size:116px;line-height:1.08;letter-spacing:-7px;font-weight:350;font-variant-numeric:tabular-nums}
 .temp-unit{display:inline-block;vertical-align:top;font-size:30px;line-height:2.3;letter-spacing:-1px;margin-left:5px}
 .feels-like{font-size:17px;color:var(--text-muted);margin:2px 0 0}
-.outfit-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0}
-.outfit-card{padding:0 22px;border:0;border-radius:0;background:none;text-align:center;min-width:0;overflow:visible}
-.outfit-card+.outfit-card{border-left:1px solid var(--border)}
-.outfit-heading{display:block}
-.outfit-heading h2{font-family:var(--font);font-size:17px;font-weight:550;letter-spacing:0;margin:0}
+.outfit-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.outfit-card{display:block;padding:18px 16px;border:1px solid var(--border);border-radius:6px;background:none;color:var(--text);font-family:var(--font);text-align:center;min-width:0;overflow:visible;cursor:pointer}
+.outfit-card:hover,.outfit-card:focus-visible{border-color:var(--accent);background:var(--surface)}
+.outfit-heading{display:block;font-size:17px;font-weight:550;letter-spacing:0;margin:0}
 .garment-art,.workout-card .garment-art{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:0;height:180px;padding:8px 0;margin:13px 0 10px;background:none;color:var(--accent)}
 .garment-art svg{display:block;flex-shrink:0;width:116px;height:101px;max-width:100%}
 .garment-art .garment-bottom{width:100px;height:78px;margin-top:-6px}
-.garment-name{font-size:16px;line-height:1.4;margin:0 0 5px;font-weight:500;overflow-wrap:anywhere}
-.worn-layer{font-size:13px;color:var(--accent);margin:7px 0 0}
-.worn-extras{font-size:12px;line-height:1.5;color:var(--text-muted);margin:9px 0 0}
+.garment-name{display:block;font-size:16px;line-height:1.4;margin:0 0 5px;font-weight:500;overflow-wrap:anywhere}
+.worn-layer{display:block;font-size:13px;color:var(--accent);margin:7px 0 0}
+.worn-extras{display:block;font-size:12px;line-height:1.5;color:var(--text-muted);margin:9px 0 0}
+.outfit-action{display:block;margin-top:18px;font-size:12px;color:var(--accent)}
 .more-details{display:flex;justify-content:center;align-items:center;gap:12px;min-height:48px;margin:28px auto 0;font-size:13px;color:var(--accent);text-decoration:none;width:max-content;padding:0 16px}
 .more-details:hover{text-decoration:underline;text-underline-offset:4px}
 .home-advisory{display:block;text-align:center;color:var(--warning-ink);font-size:12px;margin:-14px 0 24px;text-underline-offset:3px}
@@ -42,8 +42,6 @@ main{max-width:700px;padding:24px 24px 100px}
 .detail-reasons h2{font-size:16px;letter-spacing:0}
 .detail-reasons ul{padding-left:18px;color:var(--text-muted)}
 .detail-reasons li{margin-bottom:6px}
-.save-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:24px}
-.save-options .example-save-note{grid-column:1/-1;margin:0;font-size:12px}
 #run-advisories{display:block}
 #run-advisories p:last-child{margin-bottom:0}
 .forecast-meta{font-size:11px;opacity:1;color:var(--text-muted);border-top:0;margin-top:20px;flex-wrap:wrap;gap:8px}
@@ -64,8 +62,8 @@ main{max-width:700px;padding:24px 24px 100px}
   .air-temperature{font-size:100px;letter-spacing:-6px}
   .temp-unit{font-size:27px}
   .feels-like{font-size:16px}
-  .outfit-card{padding:0 12px}
-  .outfit-heading h2{font-size:15px}
+  .outfit-card{padding:15px 10px}
+  .outfit-heading{font-size:15px}
   .garment-name{font-size:14px}
   .worn-layer{font-size:12px}
   .worn-extras{font-size:11px}

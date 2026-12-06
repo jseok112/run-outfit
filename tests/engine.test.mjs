@@ -55,8 +55,8 @@ test('cold accessories are added progressively in the stated order',()=>{
   assert.deepEqual(outfit(32).accessories,['Gloves','Buff','Warm headband']);
   assert.deepEqual(outfit(20).accessories,['Gloves','Buff','Warm headband']);
 });
-test('darkness at either end adds visibility gear; UV adds sunscreen',()=>{
-  assert.ok(outfit(55,'easy',{is_day:[0,1,1,1]}).accessories.includes('Reflective gear + headlamp'));
+test('darkness does not suggest unowned visibility gear; UV adds sunscreen',()=>{
+  assert.ok(!outfit(55,'easy',{is_day:[0,1,1,1]}).accessories.some(item=>/reflective|headlamp/i.test(item)));
   assert.ok(outfit(55,'easy',{uv_index:5}).accessories.includes('Sunscreen'));
 });
 test('window interpolates boundaries and reports tier changes over a warming run',()=>{
