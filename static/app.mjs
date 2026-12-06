@@ -12,7 +12,7 @@ try {
   if(stored && Array.isArray(stored.runs) && Array.isArray(stored.mapping) && stored.mapping.length===8) state={...initial(),...stored};
   localStorage.setItem(`${KEY}-check`,'1');localStorage.removeItem(`${KEY}-check`);
 } catch {storageOK=false;}
-let forecast=null,runWindow=null,outfits={},feedbackId=null,weatherVersion=0,searchVersion=0;
+let forecast=null,runWindow=null,outfits={},feedbackId=null,weatherVersion=0,locationVersion=0;
 let toastTimeout;
 let selectedStamp=null;
 const example={name:'New York',admin1:'New York',country:'United States',latitude:40.7128,longitude:-74.006};
@@ -182,18 +182,32 @@ function calendarReminder() {
   download('my-run.ics',lines.join('\r\n'),'text/calendar');toast('Open the downloaded file in your calendar to add it.');
 }
 
-$('location-button').addEventListener('click',()=>{$('location-dialog').showModal();$('city-search').focus();});
+$('location-button').addEventListener('click',()=>{
+  ++locationVersion;$('location-search').reset();$('location-results').replaceChildren();
+  $('location-status').textContent='';$('use-location').disabled=false;$('location-dialog').showModal();
+});
+const currentLocationRequest=version=>version===locationVersion && $('location-dialog').open;
 $('location-search').addEventListener('submit',async event=>{
-  event.preventDefault();const version=++searchVersion;const query=$('city-search').value.trim();$('location-results').replaceChildren();$('location-status').textContent='Searching…';
-  try {const data=await getJSON(`/api/locations?q=${encodeURIComponent(query)}`);if(version!==searchVersion)return;
+  event.preventDefault();const version=++locationVersion;const query=$('city-search').value.trim();$('use-location').disabled=false;$('location-results').replaceChildren();$('location-status').textContent='Searching…';
+  try {const data=await getJSON(`/api/locations?q=${encodeURIComponent(query)}`);if(!currentLocationRequest(version))return;
     $('location-status').textContent=data.results.length?'Choose your running location:':'No places found. Try a nearby city.';
     for(const place of data.results){const button=document.createElement('button');button.className='location-result';button.innerHTML=`<strong>${esc(place.name)}</strong><span>${esc([place.admin1,place.country].filter(Boolean).join(', '))}</span><span aria-hidden="true">↗</span>`;button.addEventListener('click',()=>chooseLocation(place));$('location-results').append(button);}
-  }catch(error){if(version===searchVersion)$('location-status').textContent=error.message;}
+  }catch(error){if(currentLocationRequest(version))$('location-status').textContent=error.message;}
 });
 $('use-location').addEventListener('click',()=>{
+  const version=++locationVersion;$('location-results').replaceChildren();
   if(!navigator.geolocation){$('location-status').textContent='Location is not supported here. Search for your city instead.';return;}
   $('use-location').disabled=true;$('location-status').textContent='Waiting for location permission…';
-  navigator.geolocation.getCurrentPosition(position=>{$('use-location').disabled=false;chooseLocation({name:'Current location',latitude:position.coords.latitude,longitude:position.coords.longitude});},()=>{$('use-location').disabled=false;$('location-status').textContent='Location wasn’t available. Search for your city instead.';},{timeout:12000,maximumAge:300000});
+  navigator.geolocation.getCurrentPosition(position=>{
+    if(!currentLocationRequest(version))return;
+    chooseLocation({name:'Current location',latitude:position.coords.latitude,longitude:position.coords.longitude});
+  },error=>{
+    if(!currentLocationRequest(version))return;
+    $('use-location').disabled=false;
+    $('location-status').textContent=error.code===error.PERMISSION_DENIED
+      ? 'Location permission was denied. You can still search by city or ZIP code.'
+      : 'Location wasn’t available. Search for your city instead.';
+  },{timeout:12000,maximumAge:300000});
 });
 document.querySelectorAll('.close-dialog').forEach(button=>button.addEventListener('click',()=>button.closest('dialog').close()));
 document.querySelectorAll('dialog').forEach(dialog=>dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom)dialog.close();}}));
