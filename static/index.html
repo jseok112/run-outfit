@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#194f43">
+  <meta name="description" content="Your weather, your run, your just-right outfit.">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Run outfit">
+  <link rel="manifest" href="/static/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/icon-192.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <title>Run outfit — a little less guesswork</title>
+  <script type="module" src="/static/app.mjs"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header"><a class="brand" href="#plan" aria-label="Run outfit home"><img src="/static/icon.svg" alt="" width="34" height="34"><span>run outfit<span class="brand-dot">.</span></span></a><span class="header-note">A little less guesswork.</span><button id="install-top" class="text-button">Add to home screen <span aria-hidden="true">↗</span></button></header>
+  <main id="main">
+    <div id="storage-warning" class="notice hidden" role="status">Your browser is blocking storage. You can plan a run, but history won’t survive a refresh.</div>
+    <section id="plan-view" class="view">
+      <div class="page-heading"><div><p class="eyebrow">OUT THE DOOR, FEELING GOOD</p><h1>What’s the outfit?</h1><p class="lead">A forecast for your run. A little guidance for your layers.</p></div><div class="heading-art" aria-hidden="true">↗</div></div>
+      <section class="planner" aria-label="Plan your run">
+        <button id="location-button" class="location-button"><span class="location-icon" aria-hidden="true">⌖</span><span><span class="field-label">RUNNING IN</span><strong id="location-name">New York</strong><span id="location-example" class="muted small">Example location · change to yours</span></span><span class="change-link">Change <span aria-hidden="true">⌄</span></span></button>
+        <div class="plan-fields"><label><span class="field-label">WHEN</span><select id="run-day" aria-label="Run day"></select></label><label><span class="field-label">START TIME</span><select id="run-time" aria-label="Run start time"></select></label><label><span class="field-label">DURATION</span><select id="duration"><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60" selected>60 minutes</option><option value="90">90 minutes</option><option value="120">2 hours</option><option value="180">3 hours</option></select></label></div>
+      </section>
+      <div id="weather-error" class="notice hidden" role="alert"><span></span><button id="retry-weather" class="text-button">Try again</button></div>
+      <div id="loading" class="loading" role="status"><span class="loading-line"></span>Finding your forecast…</div>
+      <div id="forecast-content" class="hidden">
+        <section class="weather-panel" aria-label="Your run forecast"><div class="weather-main"><div><p id="weather-caption" class="eyebrow">DURING YOUR RUN</p><div class="temperature"><span id="feels-like">—</span><span class="degree">°F</span><span class="weather-symbol" id="weather-symbol" aria-hidden="true">☀</span></div><p class="weather-description"><strong>Feels like</strong> <span id="weather-description"></span></p></div><div class="weather-window"><div><span>Start</span><strong id="start-temp">—</strong></div><span aria-hidden="true">→</span><div><span>Finish</span><strong id="end-temp">—</strong></div></div></div><div id="weather-metrics" class="weather-metrics"></div><div class="forecast-meta"><span id="forecast-meta"></span><button id="refresh-weather" class="text-button">Refresh ↻</button></div></section>
+        <div class="section-title"><div><p class="eyebrow">LESS THINKING. MORE RUNNING.</p><h2>Your layers, sorted.</h2></div><span class="small muted">Based on your personal mapping</span></div>
+        <div id="outfits" class="outfit-grid"></div>
+        <div id="run-advisories" class="hidden notice"></div>
+        <details class="how-it-works"><summary>How we picked these</summary><p>We start with your feels-like temperature and your own outfit mapping. Strong sun can add 5°F; a workout adds 12°F. Humidity and steady wind are already in feels-like, so we don’t count them twice. Gusts, rain and darkness add practical extras.</p><p id="learning-summary"></p><p>These are starting points, not rules. Choose what feels right for you.</p></details>
+        <div class="run-footer"><span>Planning ahead?</span><button id="calendar-reminder" class="text-button">Add a calendar reminder ↗</button></div>
+      </div>
+    </section>
+    <section id="log-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">EVERY RUN TEACHES US SOMETHING</p><h1>Your running notes.</h1><p class="lead">A quick check-in now. Better suggestions next time.</p></div></div><div id="run-list"></div></section>
+    <section id="settings-view" class="view hidden"><div class="page-heading"><div><p class="eyebrow">YOUR RUN. YOUR RULES.</p><h1>Make it yours.</h1><p class="lead">Start with what you know. Adjust as you go.</p></div></div>
+      <section class="settings-card"><div class="section-title"><div><h2>Your easy-run mapping</h2><p class="muted small">Feels-like °F. Workouts use the same mapping with a +12°F shift.</p></div></div><form id="mapping-form"><div id="mapping-rows"></div><div class="settings-actions"><button class="primary-button" type="submit">Save mapping</button><button id="reset-mapping" class="text-button" type="button">Restore original</button></div></form><p id="mapping-saved" role="status" class="success-text"></p></section>
+      <section class="settings-card"><h2>Keep your notes close.</h2><p>Your runs and feedback stay on this browser, on this device. No account. No analytics. Export a copy before clearing browser data or switching phones.</p><div class="settings-actions"><button id="export-data" class="outline-button">Export my data</button><button id="delete-data" class="text-button danger">Clear my data</button></div></section>
+      <section class="settings-card"><h2>One tap from your home screen.</h2><p>Add Run outfit to your phone’s home screen for quick access. A connection is needed for forecasts; offline mode and automatic notifications aren’t available yet.</p><button id="install-settings" class="outline-button">Show me how ↗</button></section>
+    </section>
+    <footer class="site-footer"><span>Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></span><a href="https://app.devin.ai/sessions/e4cb6405d4994f3cb09cca4feafbf71e" target="_blank" rel="noopener">Ideas or feedback ↗</a></footer>
+  </main>
+  <nav class="bottom-nav" aria-label="Main navigation"><a href="#plan" class="active" data-view="plan"><span aria-hidden="true">↗</span>Plan a run</a><a href="#log" data-view="log"><span aria-hidden="true">☷</span>Run log <span id="log-count" class="log-count hidden"></span></a><a href="#settings" data-view="settings"><span aria-hidden="true">☷</span>My preferences</a></nav>
+  <dialog id="location-dialog"><div class="dialog-heading"><h2>Where are you running?</h2><button class="close-dialog icon-button" aria-label="Close location search">×</button></div><p class="muted">Choose a city or use your current location. We’ll remember it on this device.</p><button id="use-location" class="outline-button full-width">⌖ Use my location</button><div class="divider"><span>or search</span></div><form id="location-search"><label for="city-search" class="field-label">CITY OR ZIP CODE</label><div class="search-row"><input id="city-search" placeholder="e.g. Brooklyn or 11205" autocomplete="address-level2" required minlength="2" maxlength="100"><button class="primary-button" type="submit">Search</button></div></form><p id="location-status" role="status" class="muted small"></p><div id="location-results"></div></dialog>
+  <dialog id="feedback-dialog"><div class="dialog-heading"><h2>How did it feel?</h2><button class="close-dialog icon-button" aria-label="Close feedback">×</button></div><p id="feedback-run" class="muted"></p><form id="feedback-form"><fieldset><legend>Overall, I felt…</legend><div class="feedback-options"><label><input type="radio" name="feeling" value="cold" required><span>Too cold</span></label><label><input type="radio" name="feeling" value="right"><span>Just right</span></label><label><input type="radio" name="feeling" value="warm"><span>Too warm</span></label></div></fieldset><label class="check-label"><input type="checkbox" id="extra-sweat">Sweatier than usual</label><label class="stack-label" for="actual-outfit">What I wore <span class="muted small">(edit if different)</span></label><textarea id="actual-outfit" maxlength="300" rows="2"></textarea><label class="stack-label" for="run-note">Anything to remember? <span class="muted small">(optional)</span></label><textarea id="run-note" maxlength="500" rows="2" placeholder="That windy stretch, the layer you shed…"></textarea><button class="primary-button full-width" type="submit">Save check-in</button></form></dialog>
+  <dialog id="install-dialog"><div class="dialog-heading"><h2>Ready when you are.</h2><button class="close-dialog icon-button" aria-label="Close install instructions">×</button></div><div class="install-icon"><img src="/static/icon-192.png" width="72" height="72" alt="Run outfit app icon"></div><h3>Add Run outfit to your home screen</h3><p><strong>iPhone / iPad:</strong> Open this app in Safari, tap Share, then <strong>Add to Home Screen</strong>.</p><p><strong>Android:</strong> In Chrome, open the menu (⋮), then tap <strong>Add to home screen</strong> or <strong>Install app</strong>.</p><p class="muted small">Sign in to Devin if prompted. Forecasts need a connection. No offline mode or background notifications yet.</p></dialog>
+  <dialog id="confirm-dialog"><div class="dialog-heading"><h2>Clear your saved data?</h2><button class="close-dialog icon-button" aria-label="Cancel">×</button></div><p>This removes your run log, feedback, location and mapping from this browser. Export a copy first if you want to keep it.</p><button id="confirm-delete" class="primary-button full-width">Yes, clear my data</button><button class="close-dialog text-button full-width">Keep my data</button></dialog>
+  <div id="toast" role="status" class="toast hidden"></div>
+</body>
+</html>
