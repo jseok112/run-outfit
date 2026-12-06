@@ -17,5 +17,6 @@ jobs:
           node-version: '22'
       - run: pip install -r requirements.txt
       - run: python -m unittest discover -s tests
-      - run: node --test tests/engine.test.mjs
+      - run: node --test tests/*.test.mjs
       - run: node --check static/app.mjs
+      - run: python build_pages.py

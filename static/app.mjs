@@ -1,12 +1,14 @@
 import {DEFAULT_MAPPING,windowFor,recommend,weatherName} from './engine.mjs';
 import {garmentKind,garmentSvg} from './garments.mjs';
+import {forecastURL,locationSearchURL} from './weather.mjs';
+import {DATA_REPO,GitHubRunStore,mergeRunData,validateRunData} from './repository.mjs';
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='run-outfit-v1';
 const clone=v=>JSON.parse(JSON.stringify(v));
 const newId=()=>globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-const initial=()=>({location:null,mapping:clone(DEFAULT_MAPPING),runs:[]});
+const initial=()=>({location:null,mapping:clone(DEFAULT_MAPPING),runs:[],deletedRuns:{}});
 let state=initial(),storageOK=true;
 try {
   const stored=JSON.parse(localStorage.getItem(KEY));
@@ -37,6 +39,42 @@ const dayKey=stamp=>dateFormat(stamp,{year:'numeric',month:'2-digit',day:'2-digi
 const timeLabel=stamp=>dateFormat(stamp,{hour:'numeric',minute:'2-digit'});
 const deg=value=>`${Math.round(value)}°`;
 const hidden=(id,value)=>$(id).classList.toggle('hidden',value);
+// Credentials intentionally live outside state: exports and repository data
+// contain run history, never the GitHub token.
+const TOKEN_KEY='run-outfit-github-token';
+let repository=null,syncPromise=null,syncRequested=false,syncTimer;
+const runData=value=>({version:1,runs:value.runs,deletedRuns:value.deletedRuns||{}});
+function syncStatus(message) {
+  $('repository-status').textContent=message;$('log-sync-status').textContent=message;
+  $('disconnect-repository').disabled=!repository;$('sync-repository').disabled=!repository;
+}
+function queueSync() {if(repository){clearTimeout(syncTimer);syncTimer=setTimeout(syncRepository,200);}}
+function syncRepository() {
+  if(!repository)return Promise.resolve(false);
+  if(syncPromise){syncRequested=true;return syncPromise;}
+  const current=repository;
+  syncPromise=(async()=>{
+    try {
+      do {
+        syncRequested=false;syncStatus('Syncing your private GitHub run log…');
+        const result=await current.sync(runData(state));
+        if(repository!==current)return false;
+        await save(next=>{if(repository!==current)return;const merged=mergeRunData(runData(next),result);next.runs=merged.runs;next.deletedRuns=merged.deletedRuns;});
+        if(repository!==current)return false;
+        renderLog();renderForecast();
+      }while(syncRequested);
+      syncStatus(`Saved to private ${DATA_REPO} · ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`);
+      return true;
+    }catch(error){if(repository===current)syncStatus(`GitHub sync pending. Your local runs are safe. ${error.message}`);return false;}
+    finally{syncPromise=null;}
+  })();
+  return syncPromise;
+}
+function disconnectRepository() {
+  repository=null;clearTimeout(syncTimer);
+  try{localStorage.removeItem(TOKEN_KEY);}catch{}
+  $('repository-token').value='';syncStatus('Saved only in this browser. Connect GitHub to back up and share your run log.');
+}
 
 async function getJSON(url) {
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),30000);
@@ -59,7 +97,7 @@ async function loadWeather() {
   $('run-day').disabled=true;$('run-time').disabled=true;
   try {
     const place=location();
-    const data=await getJSON(`/api/forecast?lat=${encodeURIComponent(place.latitude)}&lon=${encodeURIComponent(place.longitude)}`);
+    const data=await getJSON(forecastURL(place));data.fetched_at=Math.floor(Date.now()/1000);
     if(version!==weatherVersion)return;
     if(!data.hourly?.time?.length)throw new Error('No hourly forecast is available here. Try a nearby city.');
     forecast=data;$('duration').disabled=false;setupDays();hidden('loading',true);renderForecast();
@@ -138,7 +176,7 @@ async function saveRun(effort) {
   const o=outfits[effort];
   const run={id:newId(),created:Date.now(),start:selectedStamp,end:runWindow.end.time,timezone:forecast.timezone,
     duration:Number($('duration').value),effort,location:clone(location()),weather:clone(runWindow),outfit:clone(o),feedback:null,sweat:false,note:'',actualOutfit:''};
-  const persisted=await save(next=>{if(!next.runs.some(r=>r.start===run.start && r.effort===run.effort && r.location.latitude===run.location.latitude && r.location.longitude===run.location.longitude))next.runs.unshift(run);});renderLog();navigate('log');toast(persisted?'Run saved. Check in when you’re back.':'Run kept for this visit only. Storage is blocked.');
+  const persisted=await save(next=>{if(!next.runs.some(r=>r.start===run.start && r.effort===run.effort && r.location.latitude===run.location.latitude && r.location.longitude===run.location.longitude))next.runs.unshift(run);});queueSync();renderLog();navigate('log');toast(repository?'Run saved on this phone. Syncing to GitHub…':persisted?'Run saved. Check in when you’re back.':'Run kept for this visit only. Storage is blocked.');
 }
 
 function runLabel(run) {return new Intl.DateTimeFormat('en-US',{timeZone:run.timezone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(run.start*1000));}
@@ -192,9 +230,9 @@ $('location-button').addEventListener('click',()=>{$('location-dialog').showModa
 $('plan-settings').addEventListener('click',()=>$('plan-dialog').showModal());
 $('location-search').addEventListener('submit',async event=>{
   event.preventDefault();const version=++searchVersion;const query=$('city-search').value.trim();$('location-results').replaceChildren();$('location-status').textContent='Searching…';
-  try {const data=await getJSON(`/api/locations?q=${encodeURIComponent(query)}`);if(version!==searchVersion)return;
-    $('location-status').textContent=data.results.length?'Choose your running location:':'No places found. Try a nearby city.';
-    for(const place of data.results){const button=document.createElement('button');button.className='location-result';button.innerHTML=`<strong>${esc(place.name)}</strong><span>${esc([place.admin1,place.country].filter(Boolean).join(', '))}</span><span aria-hidden="true">↗</span>`;button.addEventListener('click',()=>chooseLocation(place));$('location-results').append(button);}
+  try {const data=await getJSON(locationSearchURL(query));if(version!==searchVersion)return;
+    $('location-status').textContent=data.results?.length?'Choose your running location:':'No places found. Try a nearby city.';
+    for(const place of data.results||[]){const button=document.createElement('button');button.className='location-result';button.innerHTML=`<strong>${esc(place.name)}</strong><span>${esc([place.admin1,place.country].filter(Boolean).join(', '))}</span><span aria-hidden="true">↗</span>`;button.addEventListener('click',()=>chooseLocation(place));$('location-results').append(button);}
   }catch(error){if(version===searchVersion)$('location-status').textContent=error.message;}
 });
 $('use-location').addEventListener('click',()=>{
@@ -209,20 +247,38 @@ $('run-time').addEventListener('change',renderForecast);
 $('duration').addEventListener('change',()=>{if(forecast){setupDays();renderForecast();}});
 $('refresh-weather').addEventListener('click',loadWeather);$('retry-weather').addEventListener('click',loadWeather);
 $('outfits').addEventListener('click',event=>{const button=event.target.closest('[data-save]');if(button)saveRun(button.dataset.save);});
-$('run-list').addEventListener('click',async event=>{const feedback=event.target.closest('[data-feedback]');const remove=event.target.closest('[data-delete-run]');if(feedback)openFeedback(feedback.dataset.feedback);if(remove){await save(next=>{next.runs=next.runs.filter(r=>r.id!==remove.dataset.deleteRun);});renderLog();renderForecast();toast('Run removed from this device.');}});
+$('run-list').addEventListener('click',async event=>{const feedback=event.target.closest('[data-feedback]');const remove=event.target.closest('[data-delete-run]');if(feedback)openFeedback(feedback.dataset.feedback);if(remove){await save(next=>{next.runs=next.runs.filter(r=>r.id!==remove.dataset.deleteRun);next.deletedRuns??={};next.deletedRuns[remove.dataset.deleteRun]=Date.now();});queueSync();renderLog();renderForecast();toast(repository?'Run removed. Syncing the deletion to GitHub…':'Run removed from this device.');}});
 $('feedback-form').addEventListener('submit',async event=>{
   event.preventDefault();const run=state.runs.find(r=>r.id===feedbackId);if(!run)return;
-  const data=new FormData(event.target);const changes={feedback:data.get('feeling'),sweat:$('extra-sweat').checked,note:$('run-note').value.trim(),actualOutfit:$('actual-outfit').value.trim()};const persisted=await save(next=>{const latest=next.runs.find(r=>r.id===feedbackId);if(latest)Object.assign(latest,changes);});$('feedback-dialog').close();renderLog();renderForecast();toast(persisted?'Check-in saved. A little wiser for next time.':'Check-in kept for this visit only. Storage is blocked.');
+  const data=new FormData(event.target);const changes={feedback:data.get('feeling'),sweat:$('extra-sweat').checked,note:$('run-note').value.trim(),actualOutfit:$('actual-outfit').value.trim(),updated:Date.now()};const persisted=await save(next=>{const latest=next.runs.find(r=>r.id===feedbackId);if(latest)Object.assign(latest,changes);});queueSync();$('feedback-dialog').close();renderLog();renderForecast();toast(repository?'Check-in saved on this phone. Syncing to GitHub…':persisted?'Check-in saved. A little wiser for next time.':'Check-in kept for this visit only. Storage is blocked.');
 });
 $('mapping-form').addEventListener('submit',async event=>{event.preventDefault();const data=new FormData(event.target);const mapping=state.mapping.map((t,i)=>({...t,top:data.get(`top-${i}`),bottom:data.get(`bottom-${i}`)}));const persisted=await save(next=>{next.mapping=mapping;});renderForecast();$('mapping-saved').textContent=persisted?'Your mapping is saved. Forecast outfits are updated.':'Updated for this visit only. Browser storage is blocked.';});
 $('reset-mapping').addEventListener('click',async()=>{await save(next=>{next.mapping=clone(DEFAULT_MAPPING);});renderMapping();renderForecast();$('mapping-saved').textContent='Original mapping restored.';});
 $('export-data').addEventListener('click',()=>download('run-outfit-data.json',JSON.stringify({version:1,exportedAt:new Date().toISOString(),...state},null,2),'application/json'));
 $('delete-data').addEventListener('click',()=>$('confirm-dialog').showModal());
-$('confirm-delete').addEventListener('click',async()=>{await save(next=>{Object.assign(next,initial());});selectedStamp=null;$('confirm-dialog').close();renderLog();renderMapping();loadWeather();toast('Your data has been cleared from this browser.');});
+$('confirm-delete').addEventListener('click',async()=>{disconnectRepository();await save(next=>{Object.assign(next,initial());});selectedStamp=null;$('confirm-dialog').close();renderLog();renderMapping();loadWeather();toast('This browser is cleared. Your private GitHub copy is unchanged.');});
+$('repository-form').addEventListener('submit',async event=>{
+  event.preventDefault();const token=$('repository-token').value.trim();if(!token)return;
+  $('connect-repository').disabled=true;await syncPromise;repository=new GitHubRunStore(token);$('repository-token').value='';
+  if(await syncRepository())try{localStorage.setItem(TOKEN_KEY,token);}catch{syncStatus('Synced to GitHub. Token is remembered for this visit only because browser storage is blocked.');}
+  $('connect-repository').disabled=false;
+});
+$('sync-repository').addEventListener('click',syncRepository);
+$('disconnect-repository').addEventListener('click',disconnectRepository);
+$('import-data').addEventListener('change',async event=>{
+  const file=event.target.files[0];if(!file)return;
+  try {
+    if(file.size>10000000)throw new Error('Choose a run-history export smaller than 10 MB.');
+    const imported=JSON.parse(await file.text());const data=validateRunData({version:imported.version,runs:imported.runs,deletedRuns:imported.deletedRuns||{}});
+    const persisted=await save(next=>{const merged=mergeRunData(runData(next),data);next.runs=merged.runs;next.deletedRuns=merged.deletedRuns;});
+    queueSync();renderLog();renderForecast();toast(persisted?'Run history imported. Your token is never part of an export.':'Imported for this visit only. Connect GitHub or export before closing.');
+  }catch(error){toast(`Import failed: ${error instanceof SyntaxError?'Choose a valid JSON export.':error.message}`);}
+  finally{event.target.value='';}
+});
 $('install-settings').addEventListener('click',()=>$('install-dialog').showModal());
 $('calendar-reminder').addEventListener('click',calendarReminder);
 window.addEventListener('hashchange',showView);
-window.addEventListener('online',()=>{if(!forecast)loadWeather();});
+window.addEventListener('online',()=>{if(!forecast)loadWeather();queueSync();});
 window.addEventListener('storage',event=>{
   // Once persistence fails, this tab owns a session-only copy. Do not replace
   // its unsaved runs with a different tab's older persisted snapshot.
@@ -230,3 +286,5 @@ window.addEventListener('storage',event=>{
   try{const raw=localStorage.getItem(KEY);const next=raw?JSON.parse(raw):initial();const moved=JSON.stringify(next.location)!==JSON.stringify(state.location);state=next;renderLog();if(moved){selectedStamp=null;loadWeather();}else renderForecast();}catch{}
 });
 renderLog();renderMapping();showView();loadWeather();
+syncStatus('Saved only in this browser. Connect GitHub to back up and share your run log.');
+try{const token=localStorage.getItem(TOKEN_KEY);if(token){repository=new GitHubRunStore(token);syncRepository();}}catch{}

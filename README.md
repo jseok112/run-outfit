@@ -1,6 +1,6 @@
 # Run outfit
 
-A phone-first running outfit planner based on your own Fahrenheit feels-like mapping. Flask serves a dependency-free browser app and proxies Open-Meteo; outfit math and personal run data stay in the browser.
+A phone-first running outfit planner based on your Fahrenheit feels-like mapping. The app runs entirely on GitHub Pages, fetches Open-Meteo directly, and can sync history to a separate private GitHub repository. No backend or Devin session is required for Pages.
 
 ## Setup
 
@@ -12,19 +12,44 @@ python3 -m venv .venv
 ## Run
 
 ```sh
-.venv/bin/gunicorn --bind 0.0.0.0:8000 --workers 2 --threads 4 --timeout 45 app:app
+python3 build_pages.py
+python3 -m http.server 8000 --directory dist
 ```
 
-Open http://localhost:8000. No API keys or accounts are required. Location lookup and weather require internet access. The initial New York forecast is explicitly an example location until you choose one.
+Open http://localhost:8000. The public-only build copies an explicit asset allowlist, not the repository root or any data files. Flask/Gunicorn remains an optional development server; the setup above is only needed for its existing proxy tests. Weather needs no account or API key. The initial New York forecast is an example until you choose a location.
+
+## GitHub Pages deployment
+
+Set Settings → Pages → Build and deployment → Source to **GitHub Actions**. Merges to main run `.github/workflows/pages.yml` and publish `dist/`. The app uses relative assets/manifest URLs so project Pages paths work. No credentials or private data enter the build artifact.
+
+## Private run data and phone setup
+
+1. Keep `jseok112/run-outfit-data` **private**. The app refuses to sync if it is public; it never writes data to the app repository.
+2. On [GitHub's fine-grained token page](https://github.com/settings/personal-access-tokens/new), name a token “Run outfit phone,” choose an expiration and select Resource owner **jseok112**.
+3. Under Repository access choose **Only select repositories → run-outfit-data**. Under Repository permissions set **Contents → Read and write**; Metadata read access is automatic. Generate and copy the token.
+4. In the app open **Settings → Private GitHub backup**, paste the token and choose **Connect and sync**. A successful status confirms the private copy is saved. The token is kept separately in this browser's localStorage, never in run exports, public source or repository data. Reconnect with a new token when it expires; Disconnect removes the local credential.
+5. To move existing history, choose **Export my data** in the old app, then **Import run history** in the Pages app. History is merged by run ID; import does not overwrite the new browser's location or mapping preferences. Connecting in the old app first can also upload its existing history.
+
+### Review bot data contract
+
+Read `runs.json` on the private data repository's default branch. It is created on first successful connection, including an empty log. The document is `{version: 1, runs: [...], deletedRuns: {runId: deletedAtMilliseconds}}`. Active runs contain:
+- `id`, `created` and optional `updated` (milliseconds since epoch).
+- `start` and `end` (UTC epoch seconds), `timezone`, `duration` (minutes), `effort` (`easy`/`workout`) and `location`.
+- `weather` (forecast-window snapshot) and `outfit` (recommendation and reasoning).
+- `feedback` (`cold`/`right`/`warm`/null), `sweat`, `note` and `actualOutfit`.
+
+For a post-run review use completed runs with non-null feedback, not future plans. Newest record timestamps win; deletion tombstones prevent old devices from resurrecting removed runs. Conflicting GitHub SHAs trigger a fresh read/merge/retry. Sync failures leave the local history intact and show a retry status. GitHub commit history can retain older versions after a deletion. The biweekly review schedule is separate from the app; it is not a Pages cron job.
 
 ## Checks
 
 ```sh
 .venv/bin/python -m unittest discover -s tests
-node --test tests/engine.test.mjs
+node --test tests/*.test.mjs
+node --check static/app.mjs
+python3 build_pages.py
 ```
 
-Node 18+ is only needed for the recommendation tests, not for serving the app.
+Node 22 is used in CI for recommendation, sync, conflict, privacy and weather-URL tests. Pages itself serves plain HTML/CSS/ES modules.
 
 ## Scope and privacy
 
@@ -34,8 +59,8 @@ Node 18+ is only needed for the recommendation tests, not for serving the app.
 - The home screen shows air temperature, feels-like temperature and side-by-side easy/workout outfits. Tap an outfit card to save the run and open the log; if using the example city, choose a location first. Weather metrics, start/finish conditions and reasoning live under More details. Location and run timing have compact controls; the log keeps its own tab. Reflective gear and headlamps are not recommended because the runner does not own them.
 - No packing suggestions: accessories are worn. A wind layer is only recommended below 60°F adjusted feels-like when sustained wind is at least 15 mph for half the selected run or longer, including interpolated partial hours. A cold-rain shell may also be worn. Wind layers are weather-controlled, not part of the editable top/bottom mapping; old saved mappings and logs remain intact.
 - After three rated runs of an effort type, the last twelve ratings can shift its recommendation by up to 5°F (too warm shifts lighter). Sweat feedback is recorded but does not affect the model yet.
-- Run history, feedback, preferences and selected location stay in localStorage on this browser. Location coordinates go to this server and Open-Meteo only to fetch forecasts; the server keeps a bounded in-memory weather cache, not a personal database. No analytics. Export and clear are in Settings. Clearing browser data or changing devices loses local history unless exported. Export is JSON for safekeeping, with no import UI in v1.
-- Home-screen manifest and iOS icons are included. Devin's authenticated proxy blocks service workers: no offline mode or push notifications are promised. A downloadable calendar reminder is available instead.
-- Cycle tracking, top warmth granularity, cloud sync and automatic notifications are intentionally not in v1.
+- Runs and feedback are local first; connecting GitHub syncs them to the separate private data repository. Location/mapping preferences remain on each browser. Coordinates go directly to Open-Meteo for forecasts and are included in privately synced run snapshots. No analytics. Export, import, disconnect and local clear are in Settings. The token is excluded from exports. Clearing this browser also disconnects it but does not erase the private repository.
+- Home-screen manifest and iOS icons are included. Forecasts and sync require internet access; no offline forecasts or push notifications are promised. A downloadable calendar reminder is available.
+- Cycle tracking, top warmth granularity and automatic notifications remain deferred.
 
 Weather data: [Open-Meteo](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
