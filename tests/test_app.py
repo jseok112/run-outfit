@@ -15,6 +15,7 @@ class AppTests(unittest.TestCase):
             response = self.client.get(url)
             self.assertEqual(response.status_code, 200, url)
             self.assertIn("nosniff", response.headers["X-Content-Type-Options"])
+            response.close()
 
     def test_rejects_invalid_coordinates_without_upstream(self):
         with patch("app.requests.get") as get:

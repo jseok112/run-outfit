@@ -22,7 +22,7 @@ const location=()=>state.location||example;
 const save=async change=>{
   const write=()=>{
     let next=clone(state);
-    try {const raw=localStorage.getItem(KEY);next=raw?JSON.parse(raw):initial();}catch{}
+    if(storageOK)try {const raw=localStorage.getItem(KEY);next=raw?JSON.parse(raw):initial();}catch{}
     change(next);state=next;
     try {localStorage.setItem(KEY,JSON.stringify(next));return true;}
     catch{storageOK=false;$('storage-warning').classList.remove('hidden');return false;}
@@ -218,6 +218,6 @@ window.addEventListener('hashchange',showView);
 window.addEventListener('online',()=>{if(!forecast)loadWeather();});
 window.addEventListener('storage',event=>{
   if(event.key!==KEY)return;
-  try{const next=event.newValue?JSON.parse(event.newValue):initial();const moved=JSON.stringify(next.location)!==JSON.stringify(state.location);state=next;renderLog();if(moved){selectedStamp=null;loadWeather();}else renderForecast();}catch{}
+  try{const raw=localStorage.getItem(KEY);const next=raw?JSON.parse(raw):initial();const moved=JSON.stringify(next.location)!==JSON.stringify(state.location);state=next;renderLog();if(moved){selectedStamp=null;loadWeather();}else renderForecast();}catch{}
 });
 renderLog();renderMapping();showView();loadWeather();
