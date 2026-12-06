@@ -27,9 +27,22 @@ test('solar radiation is already in apparent temperature and is never counted tw
   assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:10,is_day:0}).tier.min,50);
   assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:90}).tier.min,50);
 });
-test('strong gusts add a layer without double-counting wind chill',()=>{
-  const result=outfit(45,'easy',{wind_gusts_10m:22});assert.equal(result.adjusted,45);assert.equal(result.tier.layer,'Pack a wind layer');
-  assert.equal(outfit(75,'easy',{wind_gusts_10m:22}).tier.layer,'');
+test('wind layers are worn only for cool runs with sustained wind, not isolated gusts',()=>{
+  const result=outfit(45,'easy',{wind_speed_10m:20,wind_gusts_10m:22});assert.equal(result.adjusted,45);assert.equal(result.tier.layer,'Wind layer');
+  assert.equal(outfit(45,'easy',{wind_gusts_10m:22}).tier.layer,'');
+  assert.equal(outfit(25).tier.layer,'');
+  assert.equal(outfit(75,'easy',{wind_speed_10m:20,wind_gusts_10m:22}).tier.layer,'');
+});
+test('wind must affect at least half the selected run, including partial hours',()=>{
+  const data=hourly(45,{wind_speed_10m:[5,25,5,5],wind_gusts_10m:30});
+  assert.equal(recommend(windowFor(data,0,30),'easy').tier.layer,'');
+  assert.equal(recommend(windowFor(data,0,60),'easy').tier.layer,'Wind layer');
+  assert.equal(recommend(windowFor(data,0,180),'easy').tier.layer,'');
+  assert.equal(outfit(45,'easy',{wind_speed_10m:null,wind_gusts_10m:30}).tier.layer,'');
+});
+test('recommendations never ask the runner to pack or carry extras',()=>{
+  const result=outfit(25,'easy',{wind_speed_10m:20,dew_point_2m:65},{minutes:120});
+  assert.doesNotMatch(JSON.stringify(result),/bring|pack|carry|shed|layer change/i);
 });
 test('rain replaces cotton, adds a brim and a shell in cold weather',()=>{
   const result=outfit(15,'easy',{precipitation_probability:65});
