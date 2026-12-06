@@ -212,7 +212,9 @@ $('reset-mapping').addEventListener('click',async()=>{await save(next=>{next.map
 $('export-data').addEventListener('click',()=>download('run-outfit-data.json',JSON.stringify({version:1,exportedAt:new Date().toISOString(),...state},null,2),'application/json'));
 $('delete-data').addEventListener('click',()=>$('confirm-dialog').showModal());
 $('confirm-delete').addEventListener('click',async()=>{await save(next=>{Object.assign(next,initial());});selectedStamp=null;$('confirm-dialog').close();renderLog();renderMapping();loadWeather();toast('Your data has been cleared from this browser.');});
-for(const id of ['install-top','install-settings'])$(id).addEventListener('click',()=>$('install-dialog').showModal());
+if(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone){
+  hidden('install-top',true);hidden('install-card',true);
+}else for(const id of ['install-top','install-settings'])$(id).addEventListener('click',()=>$('install-dialog').showModal());
 $('calendar-reminder').addEventListener('click',calendarReminder);
 window.addEventListener('hashchange',showView);
 window.addEventListener('online',()=>{if(!forecast)loadWeather();});
