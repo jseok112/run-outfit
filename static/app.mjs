@@ -1,4 +1,4 @@
-import {DEFAULT_MAPPING,tierFor,windowFor,recommend,weatherName} from './engine.mjs';
+import {DEFAULT_MAPPING,tierFor,windowFor,recommend,weatherCondition} from './engine.mjs';
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -96,8 +96,9 @@ function renderForecast() {
     runWindow=windowFor(forecast.hourly,selectedStamp,Number($('duration').value));
     const w=runWindow.avg;
     $('feels-like').textContent=Math.round(w.apparent_temperature);
-    $('weather-description').textContent=`· ${weatherName(Math.round(w.weather_code),w.is_day>=.5)} · ${deg(w.temperature_2m)} air`;
-    $('weather-symbol').textContent=w.is_day<.5?'☾':w.cloud_cover>70?'☁':'☀';
+    const condition=weatherCondition(w.weather_code,w.is_day>=.5);
+    $('weather-description').textContent=`· ${condition.name} · ${deg(w.temperature_2m)} air`;
+    $('weather-symbol').textContent=condition.symbol;
     $('start-temp').textContent=`${deg(runWindow.start.apparent_temperature)}F`;
     $('end-temp').textContent=`${deg(runWindow.end.apparent_temperature)}F`;
     $('weather-caption').textContent=`${dateFormat(selectedStamp,{weekday:'short'})} · ${timeLabel(selectedStamp)}–${timeLabel(runWindow.end.time)}`;

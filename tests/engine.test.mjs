@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
+import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend,weatherCondition} from '../static/engine.mjs';
 
 function hourly(temp=55,overrides={}) {
   const flat={apparent_temperature:temp,temperature_2m:temp,relative_humidity_2m:40,dew_point_2m:35,wind_speed_10m:5,wind_gusts_10m:8,precipitation_probability:0,precipitation:0,cloud_cover:70,uv_index:1,shortwave_radiation:100,is_day:1,weather_code:3,...overrides};
@@ -35,6 +35,21 @@ test('rain replaces cotton, adds a brim and a shell in cold weather',()=>{
   const result=outfit(15,'easy',{precipitation_probability:65});
   assert.equal(result.tier.top,'Long sleeve + non-cotton long sleeve');
   assert.equal(result.tier.layer,'Wind / rain shell');assert.ok(result.accessories.includes('Brimmed hat'));
+});
+test('a rainy temperature transition avoids cotton at either endpoint',()=>{
+  const temps=[15,21,21,21];
+  const data=hourly(15,{apparent_temperature:temps,temperature_2m:temps,precipitation_probability:80});
+  const result=recommend(windowFor(data,0,60),'easy');
+  assert.equal(result.changing,true);
+  assert.equal(result.startTier.top,'Long sleeve + non-cotton long sleeve');
+  assert.equal(result.endTier.top,'Long sleeve');
+  assert.equal(outfit(15).startTier.top,'Long sleeve + cotton long sleeve');
+});
+test('rain uses the rain symbol in daylight and at night',()=>{
+  assert.deepEqual(weatherCondition(61,1),{name:'Rain possible',symbol:'☂'});
+  assert.deepEqual(weatherCondition(61,0),{name:'Rain possible',symbol:'☂'});
+  assert.equal(weatherCondition(0,1).symbol,'☀');
+  assert.equal(weatherCondition(0,0).symbol,'☾');
 });
 test('cold accessories are added progressively in the stated order',()=>{
   assert.deepEqual(outfit(39).accessories,['Gloves']);
