@@ -118,3 +118,12 @@ export function weatherName(code,isDay=1) {
   if(code>=1)return 'Partly cloudy';
   return isDay?'Clear skies':'Clear night';
 }
+
+export function runWeather(window) {
+  const code=Math.round(window.avg.weather_code);
+  const startsDark=window.start.is_day===0;
+  const isDay=!startsDark && window.avg.is_day>=.5;
+  const crossesDawn=startsDark && window.samples.some(sample=>sample.is_day===1);
+  const name=weatherName(code,isDay);
+  return {isDay,description:crossesDawn?(code===0?'Dark at start':`${name} · Dark at start`):name};
+}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
+import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend,runWeather} from '../static/engine.mjs';
 
 function hourly(temp=55,overrides={}) {
   const flat={apparent_temperature:temp,temperature_2m:temp,relative_humidity_2m:40,dew_point_2m:35,wind_speed_10m:5,wind_gusts_10m:8,precipitation_probability:0,precipitation:0,cloud_cover:70,uv_index:1,shortwave_radiation:100,is_day:1,weather_code:3,...overrides};
@@ -45,6 +45,14 @@ test('darkness at either end adds visibility gear; UV adds sunscreen',()=>{
   assert.ok(outfit(55,'easy',{is_day:[0,1,1,1]}).accessories.includes('Reflective gear + headlamp'));
   assert.ok(outfit(55,'easy',{uv_index:5}).accessories.includes('Sunscreen'));
 });
+test('a dark start is shown before dawn without hiding forecast hazards',()=>{
+  const forecast=weather_code=>windowFor(hourly(27,{is_day:[0,1,1,1],weather_code}),0,60);
+  assert.deepEqual(runWeather(forecast(0)),{isDay:false,description:'Dark at start'});
+  assert.deepEqual(runWeather(forecast(61)),{isDay:false,description:'Rain possible · Dark at start'});
+  assert.deepEqual(runWeather(windowFor(hourly(27,{is_day:0,weather_code:0}),0,60)),{isDay:false,description:'Clear night'});
+  assert.deepEqual(runWeather(windowFor(hourly(27,{is_day:1,weather_code:0}),0,60)),{isDay:true,description:'Clear skies'});
+});
+
 test('window interpolates boundaries and reports tier changes over a warming run',()=>{
   const data=hourly(55,{apparent_temperature:[45,55,65,75]});
   assert.equal(sampleAt(data,1800).apparent_temperature,50);
