@@ -50,6 +50,7 @@ function showLocation() {
 
 async function loadWeather() {
   const version=++weatherVersion;
+  forecast=null;runWindow=null;outfits={};$('duration').disabled=true;
   showLocation();hidden('loading',false);hidden('weather-error',true);hidden('forecast-content',true);
   $('run-day').disabled=true;$('run-time').disabled=true;
   try {
@@ -57,7 +58,7 @@ async function loadWeather() {
     const data=await getJSON(`/api/forecast?lat=${encodeURIComponent(place.latitude)}&lon=${encodeURIComponent(place.longitude)}`);
     if(version!==weatherVersion)return;
     if(!data.hourly?.time?.length)throw new Error('No hourly forecast is available here. Try a nearby city.');
-    forecast=data;setupDays();hidden('loading',true);renderForecast();
+    forecast=data;$('duration').disabled=false;setupDays();hidden('loading',true);renderForecast();
   }catch(error){if(version!==weatherVersion)return;forecast=null;hidden('loading',true);hidden('weather-error',false);$('weather-error').querySelector('span').textContent=error.message;}
 }
 
