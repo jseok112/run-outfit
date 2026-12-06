@@ -4,6 +4,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const KEY='run-outfit-v1';
 const clone=v=>JSON.parse(JSON.stringify(v));
+const newId=()=>globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 const initial=()=>({location:null,mapping:clone(DEFAULT_MAPPING),runs:[]});
 let state=initial(),storageOK=true;
 try {
@@ -129,7 +130,7 @@ async function saveRun(effort) {
   const duplicate=state.runs.find(r=>r.start===selectedStamp && r.effort===effort && r.location.latitude===location().latitude && r.location.longitude===location().longitude);
   if(duplicate){toast('This run is already in your log.');navigate('log');return;}
   const o=outfits[effort];
-  const run={id:crypto.randomUUID(),created:Date.now(),start:selectedStamp,end:runWindow.end.time,timezone:forecast.timezone,
+  const run={id:newId(),created:Date.now(),start:selectedStamp,end:runWindow.end.time,timezone:forecast.timezone,
     duration:Number($('duration').value),effort,location:clone(location()),weather:clone(runWindow),outfit:clone(o),feedback:null,sweat:false,note:'',actualOutfit:''};
   const persisted=await save(next=>{if(!next.runs.some(r=>r.start===run.start && r.effort===run.effort && r.location.latitude===run.location.latitude && r.location.longitude===run.location.longitude))next.runs.unshift(run);});renderLog();navigate('log');toast(persisted?'Run saved. Check in when you’re back.':'Run kept for this visit only. Storage is blocked.');
 }
@@ -177,7 +178,7 @@ function calendarReminder() {
   if(!runWindow)return;
   const icsTime=stamp=>new Date(stamp*1000).toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
   const clean=s=>String(s).replaceAll('\\','\\\\').replaceAll('\n','\\n').replaceAll(',','\\,').replaceAll(';','\\;');
-  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Run outfit//Run reminder//EN','BEGIN:VEVENT',`UID:${crypto.randomUUID()}@run-outfit`,`DTSTAMP:${icsTime(Date.now()/1000)}`,`DTSTART:${icsTime(selectedStamp)}`,`DTEND:${icsTime(runWindow.end.time)}`,'SUMMARY:Time for a run',`LOCATION:${clean(location().name)}`,'DESCRIPTION:Check Run outfit for your latest forecast and layers.','BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Check your run outfit','END:VALARM','END:VEVENT','END:VCALENDAR'];
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Run outfit//Run reminder//EN','BEGIN:VEVENT',`UID:${newId()}@run-outfit`,`DTSTAMP:${icsTime(Date.now()/1000)}`,`DTSTART:${icsTime(selectedStamp)}`,`DTEND:${icsTime(runWindow.end.time)}`,'SUMMARY:Time for a run',`LOCATION:${clean(location().name)}`,'DESCRIPTION:Check Run outfit for your latest forecast and layers.','BEGIN:VALARM','TRIGGER:-PT15M','ACTION:DISPLAY','DESCRIPTION:Check your run outfit','END:VALARM','END:VEVENT','END:VCALENDAR'];
   download('my-run.ics',lines.join('\r\n'),'text/calendar');toast('Open the downloaded file in your calendar to add it.');
 }
 
