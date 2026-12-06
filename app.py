@@ -1,4 +1,4 @@
-"""Stateless forecast proxy. Personal recommendations and history stay on-device."""
+"""Optional local development server; Pages runs the app without this proxy."""
 import math
 import time
 from threading import Lock
@@ -41,7 +41,7 @@ def security_headers(response):
     response.headers["Referrer-Policy"] = "same-origin"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self'; style-src 'self'; "
-        "img-src 'self' data:; connect-src 'self'; font-src 'self'; "
+        "img-src 'self' data:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com https://api.github.com; font-src 'self'; "
         "object-src 'none'; base-uri 'self'; form-action 'self'"
     )
     if request.path.startswith("/api/"):
