@@ -1,7 +1,7 @@
 import {DEFAULT_MAPPING,windowFor,recommend,weatherName} from './engine.mjs';
 import {garmentKind,garmentSvg} from './garments.mjs';
 import {forecastURL,locationSearchURL} from './weather.mjs';
-import {DATA_REPO,GitHubRunStore,mergeRunData,validateRunData} from './repository.mjs';
+import {DATA_REPO,GitHubRunStore,mergeRunData} from './repository.mjs';
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -254,9 +254,6 @@ $('feedback-form').addEventListener('submit',async event=>{
 });
 $('mapping-form').addEventListener('submit',async event=>{event.preventDefault();const data=new FormData(event.target);const mapping=state.mapping.map((t,i)=>({...t,top:data.get(`top-${i}`),bottom:data.get(`bottom-${i}`)}));const persisted=await save(next=>{next.mapping=mapping;});renderForecast();$('mapping-saved').textContent=persisted?'Your mapping is saved. Forecast outfits are updated.':'Updated for this visit only. Browser storage is blocked.';});
 $('reset-mapping').addEventListener('click',async()=>{await save(next=>{next.mapping=clone(DEFAULT_MAPPING);});renderMapping();renderForecast();$('mapping-saved').textContent='Original mapping restored.';});
-$('export-data').addEventListener('click',()=>download('run-outfit-data.json',JSON.stringify({version:1,exportedAt:new Date().toISOString(),...state},null,2),'application/json'));
-$('delete-data').addEventListener('click',()=>$('confirm-dialog').showModal());
-$('confirm-delete').addEventListener('click',async()=>{disconnectRepository();await save(next=>{Object.assign(next,initial());});selectedStamp=null;$('confirm-dialog').close();renderLog();renderMapping();loadWeather();toast('This browser is cleared. Your private GitHub copy is unchanged.');});
 $('repository-form').addEventListener('submit',async event=>{
   event.preventDefault();const token=$('repository-token').value.trim();if(!token)return;
   $('connect-repository').disabled=true;await syncPromise;repository=new GitHubRunStore(token);$('repository-token').value='';
@@ -265,17 +262,6 @@ $('repository-form').addEventListener('submit',async event=>{
 });
 $('sync-repository').addEventListener('click',syncRepository);
 $('disconnect-repository').addEventListener('click',disconnectRepository);
-$('import-data').addEventListener('change',async event=>{
-  const file=event.target.files[0];if(!file)return;
-  try {
-    if(file.size>10000000)throw new Error('Choose a run-history export smaller than 10 MB.');
-    const imported=JSON.parse(await file.text());const data=validateRunData({version:imported.version,runs:imported.runs,deletedRuns:imported.deletedRuns||{}});
-    const persisted=await save(next=>{const merged=mergeRunData(runData(next),data);next.runs=merged.runs;next.deletedRuns=merged.deletedRuns;});
-    queueSync();renderLog();renderForecast();toast(persisted?'Run history imported. Your token is never part of an export.':'Imported for this visit only. Connect GitHub or export before closing.');
-  }catch(error){toast(`Import failed: ${error instanceof SyntaxError?'Choose a valid JSON export.':error.message}`);}
-  finally{event.target.value='';}
-});
-$('install-settings').addEventListener('click',()=>$('install-dialog').showModal());
 $('calendar-reminder').addEventListener('click',calendarReminder);
 window.addEventListener('hashchange',showView);
 window.addEventListener('online',()=>{if(!forecast)loadWeather();queueSync();});

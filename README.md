@@ -27,8 +27,8 @@ Set Settings → Pages → Build and deployment → Source to **GitHub Actions**
 1. Keep `jseok112/run-outfit-data` **private**. The app refuses to sync if it is public; it never writes data to the app repository.
 2. On [GitHub's fine-grained token page](https://github.com/settings/personal-access-tokens/new), name a token “Run outfit phone,” choose an expiration and select Resource owner **jseok112**.
 3. Under Repository access choose **Only select repositories → run-outfit-data**. Under Repository permissions set **Contents → Read and write**; Metadata read access is automatic. Generate and copy the token.
-4. In the app open **Settings → Private GitHub backup**, paste the token and choose **Connect and sync**. A successful status confirms the private copy is saved. The token is kept separately in this browser's localStorage, never in run exports, public source or repository data. Reconnect with a new token when it expires; Disconnect removes the local credential.
-5. To move existing history, choose **Export my data** in the old app, then **Import run history** in the Pages app. History is merged by run ID; import does not overwrite the new browser's location or mapping preferences. Connecting in the old app first can also upload its existing history.
+4. In the app open **Settings → Private GitHub backup**, paste the token and choose **Connect and sync**. A successful status confirms the private copy is saved. The token is kept separately in this browser's localStorage, never in public source or repository data. Reconnect with a new token when it expires; Disconnect removes the local credential.
+5. To move existing history, connect the old app to GitHub first so it uploads its history; connecting here merges it by run ID without changing this browser's location or mapping preferences.
 
 ### Review bot data contract
 
