@@ -1,3 +1,26 @@
+export const TOP_CHOICES=['Sports bra','Tank top','T-shirt','Short sleeve','Long sleeve','Long sleeve + cotton long sleeve'];
+export const BOTTOM_CHOICES=['Shorts','Leggings','Thermal leggings'];
+const WORN_CHOICES=[...TOP_CHOICES,'Long sleeve + non-cotton long sleeve',...BOTTOM_CHOICES,
+  'Wind layer','Wind / rain shell','Gloves','Buff','Warm headband','Sunscreen','Brimmed hat'];
+const legacyItems=value=>[...new Set((value || '').split(',').map(item=>item.trim()).filter(Boolean))];
+
+export function checkInOptions(run) {
+  const {tier,accessories}=run.outfit;
+  const selected=run.actualOutfit || run.feedback?legacyItems(run.actualOutfit):
+    [tier.top,tier.bottom,tier.layer,...accessories].filter(item=>item && item!=='Long / short sleeve');
+  const options=new Map();
+  for(const item of [...selected,...WORN_CHOICES]) {
+    const key=item.toLowerCase();
+    if(!options.has(key))options.set(key,{item,checked:selected.includes(item)});
+  }
+  return [...options.values()];
+}
+
+export function recordedOutfit(items,previous) {
+  const original=legacyItems(previous).filter((item,i,all)=>all.findIndex(other=>other.toLowerCase()===item.toLowerCase())===i);
+  return previous && items.length===original.length && items.every((item,i)=>item===original[i])?previous:items.join(', ');
+}
+
 // Distinct silhouettes: sleeve cuffs, necklines and garment lengths are literal.
 export function garmentKind(top) {
   if(/bra/i.test(top))return 'bra';

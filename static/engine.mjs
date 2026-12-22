@@ -3,11 +3,25 @@ export const DEFAULT_MAPPING = [
   {min:70, label:'70–79°F', top:'Tank top', bottom:'Shorts', layer:''},
   {min:60, label:'60–69°F', top:'T-shirt', bottom:'Shorts', layer:''},
   {min:50, label:'50–59°F', top:'Long sleeve', bottom:'Shorts', layer:''},
-  {min:40, label:'40–49°F', top:'Long sleeve', bottom:'Leggings', layer:''},
-  {min:30, label:'30–39°F', top:'Long / short sleeve', bottom:'Leggings', layer:'Wind layer'},
-  {min:20, label:'20–29°F', top:'Long sleeve', bottom:'Thermal leggings', layer:'Wind layer'},
-  {min:10, label:'10–19°F', top:'Long sleeve + cotton long sleeve', bottom:'Thermal leggings', layer:'Wind layer'},
+  {min:38, label:'38 to <50°F', top:'Long sleeve', bottom:'Shorts', layer:''},
+  {min:31, label:'31 to <38°F', top:'Short sleeve', bottom:'Leggings', layer:'Wind layer'},
+  {min:30, label:'30 to <31°F', top:'Long sleeve', bottom:'Leggings', layer:'Wind layer'},
+  {min:20, label:'20–29°F', top:'Long sleeve', bottom:'Thermal leggings', layer:''},
+  {min:10, label:'10–19°F', top:'Long sleeve + cotton long sleeve', bottom:'Thermal leggings', layer:''},
 ];
+
+export function upgradeMapping(mapping) {
+  if(!Array.isArray(mapping) || !mapping.length) return DEFAULT_MAPPING;
+  if(!mapping.some(t=>t.min===40)) return mapping;
+  return DEFAULT_MAPPING.map(tier=>{
+    const previous=mapping.find(t=>t.min===(tier.min===38?40:tier.min===31?30:tier.min));
+    const oldTop=tier.min===30 || tier.min===31?'Long / short sleeve':tier.top;
+    const oldBottom=tier.min===38?'Leggings':tier.bottom;
+    return {...tier,
+      top:previous?.top && previous.top!==oldTop?previous.top:tier.top,
+      bottom:previous?.bottom && previous.bottom!==oldBottom?previous.bottom:tier.bottom};
+  });
+}
 
 export function tierFor(temp, mapping=DEFAULT_MAPPING) {
   return mapping.find(t=>temp>=t.min) || mapping[mapping.length-1];
@@ -35,6 +49,8 @@ export function sampleAt(hourly, stamp) {
   return result;
 }
 
+const isSnow=code=>(code>=71 && code<=77) || code===85 || code===86;
+
 export function windowFor(hourly,start,minutes) {
   const end=start+minutes*60;
   const stamps=[start,...hourly.time.filter(t=>t>start && t<end),end];
@@ -59,6 +75,9 @@ export function windowFor(hourly,start,minutes) {
     avg[key]=weight?usable.reduce((n,b)=>n+hourly[key][b.i]*b.weight,0)/weight:null;
   }
   const max=(key,interval=false)=>{const values=(interval?buckets.map(b=>hourly[key][b.i]):samples.map(s=>s[key])).filter(v=>v!==null);return values.length?Math.max(...values):null;};
+  const rainBuckets=buckets.filter(({i})=>hourly.precipitation[i]!==null);
+  const totalRain=rainBuckets.length?rainBuckets.reduce((sum,{i,weight})=>
+    sum+(isSnow(hourly.weather_code[i])?0:hourly.precipitation[i]*weight/3600),0):null;
   const precipCodes=buckets.map(b=>hourly.weather_code[b.i]).filter(c=>c>=51);
   const instantCodes=samples.map(s=>s.weather_code).filter(c=>c!==null && c<51);
   avg.weather_code=Math.max(0,...precipCodes,...instantCodes);
@@ -75,7 +94,7 @@ export function windowFor(hourly,start,minutes) {
     strongWindFraction:windySeconds/(end-start),
     hasStorm:precipCodes.some(c=>c>=95),
     maxGust:max('wind_gusts_10m',true),maxRain:max('precipitation_probability',true),
-    maxPrecip:max('precipitation',true),maxUV:max('uv_index')};
+    maxPrecip:max('precipitation',true),totalRain,maxUV:max('uv_index')};
 }
 
 export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes=60}={}) {
@@ -86,8 +105,6 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   const effortShift=effort==='workout'?12:0;
   const adjusted=w.apparent_temperature+effortShift+personal.offset;
   const tier={...tierFor(adjusted,mapping)};
-  // A wind layer is worn for a windy run, never a default extra to carry.
-  if(/wind/i.test(tier.layer))tier.layer='';
   const accessories=[];
   const reasons=[];
   const alerts=[];
@@ -99,7 +116,7 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
     reasons.push('Strong wind for much of the run · wear a wind layer');
   }
   if(window.maxRain>=40 || window.maxPrecip>=.01) {
-    accessories.push('Brimmed hat');reasons.push('Rain possible · skip cotton');
+    reasons.push('Rain possible · skip cotton');
     tier.top=tier.top.replace('cotton long sleeve','non-cotton long sleeve');
     if(w.temperature_2m<50) {tier.layer='Wind / rain shell';alerts.push('Wet cold: choose a loop where you can get home quickly.');}
   }
@@ -107,23 +124,26 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   if(adjusted<=35) accessories.push('Buff');
   if(adjusted<=32) accessories.push('Warm headband');
   if(window.maxUV>=3) accessories.push('Sunscreen');
+  if(window.maxUV>=6) accessories.push('Brimmed hat');
   if(minutes>=90) reasons.push('Longer run · compare start and finish');
   if(personal.offset) reasons.push(`Your feedback · ${personal.offset>0?'lighter':'warmer'} by ${Math.abs(personal.offset)}°F`);
   if(!reasons.length) reasons.push('Your usual feels-like mapping');
   if(w.temperature_2m>=90 || w.apparent_temperature>=95) alerts.push('High heat: consider a cooler time or an indoor run.');
   if(w.apparent_temperature<10) alerts.push('Below your mapped range: extra cold-weather planning needed.');
   if(window.maxGust>=35) alerts.push('Strong gusts: consider a sheltered route or indoor run.');
+  if(window.totalRain>=.30) alerts.push(`Heavy rain forecast (about ${window.totalRain.toFixed(2)} in during your run): consider running indoors.`);
   if(window.hasStorm) alerts.push('Thunderstorms forecast: move the run indoors or choose another time.');
   const endpoint=s=>tierFor(s.apparent_temperature+effortShift+personal.offset,mapping);
+  const startTier=endpoint(window.start),endTier=endpoint(window.end);
   return {effort,tier,accessories:[...new Set(accessories)],reasons,alerts,
     adjusted,personal,strongSun,effortShift,
-    changing:endpoint(window.start).min!==endpoint(window.end).min,
-    startTier:endpoint(window.start),endTier:endpoint(window.end)};
+    changing:['top','bottom','layer'].some(key=>startTier[key]!==endTier[key]),
+    startTier,endTier};
 }
 
 export function weatherName(code,isDay=1) {
   if(code>=95)return 'Thunderstorms';
-  if((code>=71 && code<=77) || code===85 || code===86)return 'Snow possible';
+  if(isSnow(code))return 'Snow possible';
   if(code>=51)return 'Rain possible';
   if(code>=45)return 'Foggy';
   if(code>=3)return 'Overcast';

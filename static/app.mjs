@@ -1,5 +1,5 @@
-import {DEFAULT_MAPPING,windowFor,recommend,weatherName} from './engine.mjs';
-import {garmentKind,garmentSvg} from './garments.mjs';
+import {DEFAULT_MAPPING,upgradeMapping,windowFor,recommend,weatherName} from './engine.mjs';
+import {BOTTOM_CHOICES,TOP_CHOICES,garmentKind,garmentSvg,checkInOptions,recordedOutfit} from './garments.mjs';
 import {forecastURL,locationSearchURL} from './weather.mjs';
 import {DATA_REPO,GitHubRunStore,mergeRunData} from './repository.mjs';
 
@@ -9,10 +9,14 @@ const KEY='run-outfit-v1';
 const clone=v=>JSON.parse(JSON.stringify(v));
 const newId=()=>globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
 const initial=()=>({location:null,mapping:clone(DEFAULT_MAPPING),runs:[],deletedRuns:{}});
+const readState=()=>{
+  const stored=JSON.parse(localStorage.getItem(KEY));
+  if(!Array.isArray(stored?.runs))return initial();
+  return {...initial(),...stored,mapping:upgradeMapping(stored.mapping)};
+};
 let state=initial(),storageOK=true;
 try {
-  const stored=JSON.parse(localStorage.getItem(KEY));
-  if(stored && Array.isArray(stored.runs) && Array.isArray(stored.mapping) && stored.mapping.length===8) state={...initial(),...stored};
+  state=readState();
   localStorage.setItem(`${KEY}-check`,'1');localStorage.removeItem(`${KEY}-check`);
 } catch {storageOK=false;}
 let forecast=null,runWindow=null,outfits={},feedbackId=null,weatherVersion=0,searchVersion=0;
@@ -25,7 +29,7 @@ const location=()=>state.location||example;
 const save=async change=>{
   const write=()=>{
     let next=clone(state);
-    if(storageOK)try {const raw=localStorage.getItem(KEY);next=raw?JSON.parse(raw):initial();}catch{}
+    if(storageOK)try {next=readState();}catch{}
     change(next);state=next;
     try {localStorage.setItem(KEY,JSON.stringify(next));return true;}
     catch{storageOK=false;$('storage-warning').classList.remove('hidden');return false;}
@@ -152,11 +156,12 @@ function renderForecast() {
     $('outfits').innerHTML=['easy','workout'].map(outfitCard).join('');
     $('outfit-reasons').innerHTML=['easy','workout'].map(effort=>{
       const o=outfits[effort];
-      return `<section><h2>${effort==='easy'?'Easy run':'Workout'}</h2><ul>${o.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>${o.changing?`<p class="muted small">Start: ${esc(o.startTier.top)} + ${esc(o.startTier.bottom)}. Finish: ${esc(o.endTier.top)} + ${esc(o.endTier.bottom)}.</p>`:''}</section>`;
+      const tierText=t=>esc([t.top,t.bottom,t.layer].filter(Boolean).join(' + '));
+      return `<section><h2>${effort==='easy'?'Easy run':'Workout'}</h2><ul>${o.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>${o.changing?`<p class="muted small">Start: ${tierText(o.startTier)}. Finish: ${tierText(o.endTier)}.</p>`:''}</section>`;
     }).join('');
     const alerts=[...new Set(Object.values(outfits).flatMap(o=>o.alerts))];
     $('run-advisories').innerHTML=alerts.map(s=>`<p>${esc(s)}</p>`).join('');hidden('run-advisories',!alerts.length);
-    const important=alerts.filter(s=>/High heat|Below your mapped|Strong gusts|Thunderstorms/.test(s));
+    const important=alerts.filter(s=>/High heat|Below your mapped|Strong gusts|Heavy rain|Thunderstorms/.test(s));
     $('home-advisory').textContent=important.join(' ');hidden('home-advisory',!important.length);
     $('learning-summary').textContent='After 3 rated runs of the same effort, your check-ins can nudge suggestions warmer or lighter by up to 5°F. Sweat notes are saved for later insights, not used to predict cycles.';
     hidden('forecast-content',false);hidden('weather-error',true);hidden('details-content',false);hidden('details-empty',true);
@@ -180,25 +185,28 @@ async function saveRun(effort) {
 }
 
 function runLabel(run) {return new Intl.DateTimeFormat('en-US',{timeZone:run.timezone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}).format(new Date(run.start*1000));}
-function outfitText(run) {return [run.outfit.tier.top,run.outfit.tier.bottom,run.outfit.tier.layer,...run.outfit.accessories].filter(Boolean).join(', ');}
+function outfitText(run) {
+  if(run.actualOutfit || run.feedback)return run.actualOutfit || 'No outfit logged';
+  return [run.outfit.tier.top,run.outfit.tier.bottom,run.outfit.tier.layer,...run.outfit.accessories].filter(Boolean).join(', ');
+}
 function renderLog() {
   $('log-count').textContent=state.runs.length;hidden('log-count',!state.runs.length);
   if(!state.runs.length){$('run-list').innerHTML='<div class="empty-state"><span class="empty-mark" aria-hidden="true">↝</span><h2>Your next run starts here.</h2><p>Save an outfit from your forecast. Come back for a quick check-in after your run.</p><a href="#plan" class="primary-button">Plan a run ↗</a></div>';return;}
-  $('run-list').innerHTML=state.runs.map(run=>`<article class="run-entry"><div class="run-entry-heading"><div><p class="eyebrow">${esc(runLabel(run))} · ${run.duration} MIN</p><h2>${run.effort==='easy'?'Easy run':'Hard workout'} <span class="muted">in ${esc(run.location.name)}</span></h2></div><button class="icon-button" data-delete-run="${esc(run.id)}" aria-label="Remove ${esc(runLabel(run))} run">×</button></div><p class="run-outfit-text">${esc(run.actualOutfit||outfitText(run))}</p><div class="run-entry-bottom"><span class="small muted">${deg(run.weather.avg.apparent_temperature)}F feels like${run.feedback?` · ${esc({cold:'Too cold',right:'Just right',warm:'Too warm'}[run.feedback])}${run.sweat?' · Extra sweaty':''}`:run.end*1000>Date.now()?' · Planned':' · Ready for a check-in'}</span><button class="outline-button" data-feedback="${esc(run.id)}">${run.feedback?'Edit check-in':'How did it feel?'} ↗</button></div>${run.note?`<p class="run-note">${esc(run.note)}</p>`:''}</article>`).join('');
+  $('run-list').innerHTML=state.runs.map(run=>`<article class="run-entry"><div class="run-entry-heading"><div><p class="eyebrow">${esc(runLabel(run))} · ${run.duration} MIN</p><h2>${run.effort==='easy'?'Easy run':'Hard workout'} <span class="muted">in ${esc(run.location.name)}</span></h2></div><button class="icon-button" data-delete-run="${esc(run.id)}" aria-label="Remove ${esc(runLabel(run))} run">×</button></div><p class="run-outfit-text">${esc(outfitText(run))}</p><div class="run-entry-bottom"><span class="small muted">${deg(run.weather.avg.apparent_temperature)}F feels like${run.feedback?` · ${esc({cold:'Too cold',right:'Just right',warm:'Too warm'}[run.feedback])}${run.sweat?' · Extra sweaty':''}`:run.end*1000>Date.now()?' · Planned':' · Ready for a check-in'}</span><button class="outline-button" data-feedback="${esc(run.id)}">${run.feedback?'Edit check-in':'How did it feel?'} ↗</button></div>${run.note?`<p class="run-note">${esc(run.note)}</p>`:''}</article>`).join('');
 }
 
 function openFeedback(id) {
   const run=state.runs.find(r=>r.id===id);if(!run)return;feedbackId=id;$('feedback-form').reset();
   $('feedback-run').textContent=`${run.effort==='easy'?'Easy run':'Workout'} · ${runLabel(run)}. Check in after you’ve finished.`;
   if(run.feedback)$('feedback-form').querySelector(`input[value="${run.feedback}"]`).checked=true;
-  $('extra-sweat').checked=run.sweat;$('run-note').value=run.note;$('actual-outfit').value=run.actualOutfit||outfitText(run);$('feedback-dialog').showModal();
+  $('extra-sweat').checked=run.sweat;$('run-note').value=run.note;
+  $('actual-outfit').innerHTML=checkInOptions(run).map(({item,checked})=>`<label class="check-label"><input type="checkbox" name="worn" value="${esc(item)}"${checked?' checked':''}><span>${esc(item)}</span></label>`).join('');
+  $('feedback-dialog').showModal();
 }
 
 function renderMapping() {
-  const topChoices=['Sports bra','Tank top','T-shirt','Long sleeve','Long / short sleeve','Long sleeve + cotton long sleeve'];
-  const bottomChoices=['Shorts','Leggings','Thermal leggings'];
   const select=(choices,value,name,label)=>`<select name="${name}" aria-label="${esc(label)}">${[...new Set([...choices,value])].map(s=>`<option value="${esc(s)}" ${s===value?'selected':''}>${esc(s||'No layer')}</option>`).join('')}</select>`;
-  $('mapping-rows').innerHTML=state.mapping.map((t,i)=>`<fieldset class="mapping-row"><legend>${esc(t.label)}</legend><label><span class="item-label">TOP</span>${select(topChoices,t.top,`top-${i}`,`${t.label} top`)}</label><label><span class="item-label">BOTTOM</span>${select(bottomChoices,t.bottom,`bottom-${i}`,`${t.label} bottom`)}</label></fieldset>`).join('');
+  $('mapping-rows').innerHTML=state.mapping.map((t,i)=>`<fieldset class="mapping-row"><legend>${esc(t.label)}</legend><label><span class="item-label">TOP</span>${select(TOP_CHOICES,t.top,`top-${i}`,`${t.label} top`)}</label><label><span class="item-label">BOTTOM</span>${select(BOTTOM_CHOICES,t.bottom,`bottom-${i}`,`${t.label} bottom`)}</label></fieldset>`).join('');
 }
 
 function navigate(view) {if(window.location.hash!==`#${view}`)window.location.hash=view;else showView();}
@@ -250,7 +258,7 @@ $('outfits').addEventListener('click',event=>{const button=event.target.closest(
 $('run-list').addEventListener('click',async event=>{const feedback=event.target.closest('[data-feedback]');const remove=event.target.closest('[data-delete-run]');if(feedback)openFeedback(feedback.dataset.feedback);if(remove){await save(next=>{next.runs=next.runs.filter(r=>r.id!==remove.dataset.deleteRun);next.deletedRuns??={};next.deletedRuns[remove.dataset.deleteRun]=Date.now();});queueSync();renderLog();renderForecast();toast(repository?'Run removed. Syncing the deletion to GitHub…':'Run removed from this device.');}});
 $('feedback-form').addEventListener('submit',async event=>{
   event.preventDefault();const run=state.runs.find(r=>r.id===feedbackId);if(!run)return;
-  const data=new FormData(event.target);const changes={feedback:data.get('feeling'),sweat:$('extra-sweat').checked,note:$('run-note').value.trim(),actualOutfit:$('actual-outfit').value.trim(),updated:Date.now()};const persisted=await save(next=>{const latest=next.runs.find(r=>r.id===feedbackId);if(latest)Object.assign(latest,changes);});queueSync();$('feedback-dialog').close();renderLog();renderForecast();toast(repository?'Check-in saved on this phone. Syncing to GitHub…':persisted?'Check-in saved. A little wiser for next time.':'Check-in kept for this visit only. Storage is blocked.');
+  const data=new FormData(event.target);const changes={feedback:data.get('feeling'),sweat:$('extra-sweat').checked,note:$('run-note').value.trim(),actualOutfit:recordedOutfit(data.getAll('worn'),run.actualOutfit),updated:Date.now()};const persisted=await save(next=>{const latest=next.runs.find(r=>r.id===feedbackId);if(latest)Object.assign(latest,changes);});queueSync();$('feedback-dialog').close();renderLog();renderForecast();toast(repository?'Check-in saved on this phone. Syncing to GitHub…':persisted?'Check-in saved. A little wiser for next time.':'Check-in kept for this visit only. Storage is blocked.');
 });
 $('mapping-form').addEventListener('submit',async event=>{event.preventDefault();const data=new FormData(event.target);const mapping=state.mapping.map((t,i)=>({...t,top:data.get(`top-${i}`),bottom:data.get(`bottom-${i}`)}));const persisted=await save(next=>{next.mapping=mapping;});renderForecast();$('mapping-saved').textContent=persisted?'Your mapping is saved. Forecast outfits are updated.':'Updated for this visit only. Browser storage is blocked.';});
 $('reset-mapping').addEventListener('click',async()=>{await save(next=>{next.mapping=clone(DEFAULT_MAPPING);});renderMapping();renderForecast();$('mapping-saved').textContent='Original mapping restored.';});
@@ -269,7 +277,7 @@ window.addEventListener('storage',event=>{
   // Once persistence fails, this tab owns a session-only copy. Do not replace
   // its unsaved runs with a different tab's older persisted snapshot.
   if(event.key!==KEY || !storageOK)return;
-  try{const raw=localStorage.getItem(KEY);const next=raw?JSON.parse(raw):initial();const moved=JSON.stringify(next.location)!==JSON.stringify(state.location);state=next;renderLog();if(moved){selectedStamp=null;loadWeather();}else renderForecast();}catch{}
+  try{const next=readState();const moved=JSON.stringify(next.location)!==JSON.stringify(state.location);state=next;renderLog();if(moved){selectedStamp=null;loadWeather();}else renderForecast();}catch{}
 });
 renderLog();renderMapping();showView();loadWeather();
 syncStatus('Saved only in this browser. Connect GitHub to back up and share your run log.');
