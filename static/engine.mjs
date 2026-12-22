@@ -104,7 +104,15 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   const strongSun=w.is_day>=.5 && w.shortwave_radiation>=350 && w.cloud_cover<40;
   const effortShift=effort==='workout'?12:0;
   const adjusted=w.apparent_temperature+effortShift+personal.offset;
-  const tier={...tierFor(adjusted,mapping)};
+  const rainy=window.maxRain>=40 || window.maxPrecip>=.01;
+  const coldRain=rainy && w.temperature_2m<50;
+  const tierForRun=temp=>{
+    const tier={...tierFor(temp,mapping)};
+    if(rainy)tier.top=tier.top.replace('cotton long sleeve','non-cotton long sleeve');
+    if(coldRain)tier.layer='Wind / rain shell';
+    return tier;
+  };
+  const tier=tierForRun(adjusted);
   const accessories=[];
   const reasons=[];
   const alerts=[];
@@ -115,11 +123,8 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
     if(!tier.layer)tier.layer='Wind layer';
     reasons.push('Strong wind for much of the run · wear a wind layer');
   }
-  if(window.maxRain>=40 || window.maxPrecip>=.01) {
-    reasons.push('Rain possible · skip cotton');
-    tier.top=tier.top.replace('cotton long sleeve','non-cotton long sleeve');
-    if(w.temperature_2m<50) {tier.layer='Wind / rain shell';alerts.push('Wet cold: choose a loop where you can get home quickly.');}
-  }
+  if(rainy) reasons.push('Rain possible · skip cotton');
+  if(coldRain) alerts.push('Wet cold: choose a loop where you can get home quickly.');
   if(adjusted<40) accessories.push('Gloves');
   if(adjusted<=35) accessories.push('Buff');
   if(adjusted<=32) accessories.push('Warm headband');
@@ -133,7 +138,7 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   if(window.maxGust>=35) alerts.push('Strong gusts: consider a sheltered route or indoor run.');
   if(window.totalRain>=.30) alerts.push(`Heavy rain forecast (about ${window.totalRain.toFixed(2)} in during your run): consider running indoors.`);
   if(window.hasStorm) alerts.push('Thunderstorms forecast: move the run indoors or choose another time.');
-  const endpoint=s=>tierFor(s.apparent_temperature+effortShift+personal.offset,mapping);
+  const endpoint=s=>tierForRun(s.apparent_temperature+effortShift+personal.offset);
   const startTier=endpoint(window.start),endTier=endpoint(window.end);
   return {effort,tier,accessories:[...new Set(accessories)],reasons,alerts,
     adjusted,personal,strongSun,effortShift,

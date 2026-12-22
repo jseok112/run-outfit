@@ -110,6 +110,17 @@ test('start and finish guidance distinguishes paired layers without repeating id
   const unchanged=recommend(windowFor(hourly(50,{apparent_temperature:[49,50,50,50]}),0,60),'easy');
   assert.equal(unchanged.changing,false);
 });
+test('rain substitutions apply to both start and finish outfits',()=>{
+  const rain=(start,end)=>recommend(windowFor(hourly(35,{apparent_temperature:[start,end,end,end],precipitation_probability:65}),0,60),'easy');
+  const paired=rain(30,31);
+  assert.ok(paired.changing);
+  assert.equal(paired.startTier.top,'Long sleeve');
+  assert.equal(paired.endTier.top,'Short sleeve');
+  for(const tier of [paired.tier,paired.startTier,paired.endTier])assert.equal(tier.layer,'Wind / rain shell');
+  assert.equal(rain(15,21).startTier.top,'Long sleeve + non-cotton long sleeve');
+  assert.equal(rain(21,15).endTier.top,'Long sleeve + non-cotton long sleeve');
+  assert.equal(tierFor(15).top,'Long sleeve + cotton long sleeve');
+});
 test('partial hour weighting does not give short segments equal weight',()=>{
   const data=hourly(55,{apparent_temperature:[0,100,100,100]});
   assert.equal(windowFor(data,1800,90).avg.apparent_temperature,275/3);
