@@ -55,6 +55,9 @@ main{max-width:700px;padding:24px 24px 100px}
 .run-controls label{display:grid;gap:7px;font-size:12px;color:var(--text-muted)}
 .run-controls select{width:100%;min-height:44px;border:1px solid var(--border);border-radius:6px;padding:10px;background:var(--surface);font-size:16px;color:var(--text)}
 .mapping-row{grid-template-columns:1fr 1fr}
+#actual-outfit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px}
+#actual-outfit .check-label{margin:0;min-height:44px;overflow-wrap:anywhere}
+#actual-outfit input{flex:none}
 #repository-form input{display:block;width:100%;min-height:44px;margin:8px 0;padding:10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:16px}
 #repository-status,#log-sync-status{overflow-wrap:anywhere}
 @media(max-width:440px){

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_MAPPING,tierFor,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
+import {DEFAULT_MAPPING,upgradeMapping,tierFor,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
 
 function hourly(temp=55,overrides={}) {
   const flat={apparent_temperature:temp,temperature_2m:temp,relative_humidity_2m:40,dew_point_2m:35,wind_speed_10m:5,wind_gusts_10m:8,precipitation_probability:0,precipitation:0,cloud_cover:70,uv_index:1,shortwave_radiation:100,is_day:1,weather_code:3,...overrides};
@@ -9,9 +9,47 @@ function hourly(temp=55,overrides={}) {
 const outfit=(temp,effort='easy',weather={},options={})=>recommend(windowFor(hourly(temp,weather),0,60),effort,options);
 
 test('personal mapping is exact at all boundaries, including original cotton layer',()=>{
-  for(const tier of DEFAULT_MAPPING){assert.equal(tierFor(tier.min).min,tier.min);if(tier.min!==10)assert.equal(tierFor(tier.min-.01).min,tier.min-10);}
+  for(const [i,tier] of DEFAULT_MAPPING.entries()){assert.equal(tierFor(tier.min).min,tier.min);if(tier.min!==10)assert.equal(tierFor(tier.min-.01).min,DEFAULT_MAPPING[i+1].min);}
   assert.equal(tierFor(15).top,'Long sleeve + cotton long sleeve');
   assert.equal(tierFor(100).top,'Sports bra');
+});
+test('finer cool bands pair each sleeve with a wind layer and lighten the warmer bottom',()=>{
+  const pieces=(temp,effort)=>{const {top,bottom,layer}=outfit(temp,effort).tier;return [top,bottom,layer];};
+  assert.deepEqual(pieces(24.99),['Long sleeve','Thermal leggings','']);
+  assert.deepEqual(pieces(25),['Long sleeve','Leggings','Wind layer']);
+  assert.deepEqual(pieces(30),['Short sleeve','Leggings','Wind layer']);
+  assert.deepEqual(pieces(35),['Long sleeve','Leggings','']);
+  assert.deepEqual(pieces(38),['Long sleeve','Shorts','']);
+  assert.deepEqual(pieces(38,'workout'),['Long sleeve','Shorts','']);
+  assert.equal(outfit(31,'easy',{precipitation_probability:65}).tier.layer,'Wind / rain shell');
+});
+test('saved mappings adopt new defaults without losing customized clothing',()=>{
+  const old=DEFAULT_MAPPING.filter(t=>![25,35].includes(t.min)).map(t=>t.min===38?{...t,min:40,bottom:'Leggings',top:'Tank top'}:
+    t.min===30?{...t,top:'Long / short sleeve',bottom:'Thermal leggings'}:t);
+  const migrated=upgradeMapping(old);
+  assert.deepEqual(migrated.map(t=>t.min),DEFAULT_MAPPING.map(t=>t.min));
+  assert.equal(tierFor(25,migrated).bottom,'Leggings');
+  assert.equal(tierFor(30,migrated).top,'Short sleeve');
+  assert.equal(tierFor(30,migrated).bottom,'Thermal leggings');
+  assert.equal(tierFor(35,migrated).top,'Long sleeve');
+  assert.equal(tierFor(38,migrated).top,'Tank top');
+  assert.equal(tierFor(38,migrated).bottom,'Shorts');
+  assert.equal(upgradeMapping(migrated),migrated);
+});
+test('saved mappings from the first band revision adopt the approved thresholds',()=>{
+  const previous=DEFAULT_MAPPING.filter(t=>t.min!==35).map(t=>t.min===30?{...t,min:31,bottom:'Shorts'}:
+    t.min===25?{...t,min:30,top:'Tank top'}:t);
+  const migrated=upgradeMapping(previous);
+  assert.deepEqual(migrated.map(t=>t.min),DEFAULT_MAPPING.map(t=>t.min));
+  assert.equal(tierFor(25,migrated).top,'Tank top');
+  assert.equal(tierFor(30,migrated).bottom,'Shorts');
+  assert.equal(tierFor(35,migrated).top,'Long sleeve');
+  assert.equal(tierFor(35,migrated).layer,'');
+});
+test('retired sleeve choices in any original band fall back to the new default top',()=>{
+  const old=DEFAULT_MAPPING.filter(t=>![25,35].includes(t.min)).map(t=>({...t,min:t.min===38?40:t.min,top:'Long / short sleeve'}));
+  const migrated=upgradeMapping(old);
+  assert.deepEqual(migrated.map(t=>t.top),DEFAULT_MAPPING.map(t=>t.top));
 });
 test('workout uses a 12°F shift and never recommends a colder temperature tier',()=>{
   for(let t=10;t<=95;t++){const easy=outfit(t);const hard=outfit(t,'workout');assert.equal(hard.adjusted-easy.adjusted,12);assert.ok(hard.tier.min>=easy.tier.min);}
@@ -27,10 +65,10 @@ test('solar radiation is already in apparent temperature and is never counted tw
   assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:10,is_day:0}).tier.min,50);
   assert.equal(outfit(56,'easy',{shortwave_radiation:500,cloud_cover:90}).tier.min,50);
 });
-test('wind layers are worn only for cool runs with sustained wind, not isolated gusts',()=>{
+test('outside the paired bands, wind layers are worn for cool runs with sustained wind, not isolated gusts',()=>{
   const result=outfit(45,'easy',{wind_speed_10m:20,wind_gusts_10m:22});assert.equal(result.adjusted,45);assert.equal(result.tier.layer,'Wind layer');
   assert.equal(outfit(45,'easy',{wind_gusts_10m:22}).tier.layer,'');
-  assert.equal(outfit(25).tier.layer,'');
+  assert.equal(outfit(24).tier.layer,'');
   assert.equal(outfit(75,'easy',{wind_speed_10m:20,wind_gusts_10m:22}).tier.layer,'');
 });
 test('wind must affect at least half the selected run, including partial hours',()=>{
@@ -44,10 +82,21 @@ test('recommendations never ask the runner to pack or carry extras',()=>{
   const result=outfit(25,'easy',{wind_speed_10m:20,dew_point_2m:65},{minutes:120});
   assert.doesNotMatch(JSON.stringify(result),/bring|pack|carry|shed|layer change/i);
 });
-test('rain replaces cotton, adds a brim and a shell in cold weather',()=>{
+test('rain replaces cotton and adds a shell, not a hat, in cold weather',()=>{
   const result=outfit(15,'easy',{precipitation_probability:65});
   assert.equal(result.tier.top,'Long sleeve + non-cotton long sleeve');
-  assert.equal(result.tier.layer,'Wind / rain shell');assert.ok(result.accessories.includes('Brimmed hat'));
+  assert.equal(result.tier.layer,'Wind / rain shell');assert.ok(!result.accessories.includes('Brimmed hat'));
+});
+test('heavy rain advice uses total precipitation in the overlapping run hours',()=>{
+  const data=hourly(55,{precipitation:[1,.16,.22,.24]});
+  const window=windowFor(data,1800,120);
+  assert.ok(Math.abs(window.totalRain-.42)<1e-9);
+  assert.match(recommend(window,'easy').alerts.join(),/Heavy rain.*0.42 in.*indoors/);
+  assert.doesNotMatch(recommend(windowFor(data,1800,60),'easy').alerts.join(),/Heavy rain/);
+  assert.match(outfit(55,'easy',{precipitation:.30}).alerts.join(),/Heavy rain/);
+  assert.doesNotMatch(outfit(55,'easy',{precipitation_probability:90}).alerts.join(),/Heavy rain/);
+  assert.doesNotMatch(outfit(30,'easy',{precipitation:.6,weather_code:73}).alerts.join(),/Heavy rain/);
+  assert.equal(windowFor(hourly(55,{precipitation:null}),0,60).totalRain,null);
 });
 test('cold accessories are added progressively in the stated order',()=>{
   assert.deepEqual(outfit(39).accessories,['Gloves']);
@@ -59,11 +108,44 @@ test('darkness does not suggest unowned visibility gear; UV adds sunscreen',()=>
   assert.ok(!outfit(55,'easy',{is_day:[0,1,1,1]}).accessories.some(item=>/reflective|headlamp/i.test(item)));
   assert.ok(outfit(55,'easy',{uv_index:5}).accessories.includes('Sunscreen'));
 });
+test('a brimmed hat is only recommended at high UV, not in strong winds or moderate UV',()=>{
+  assert.ok(!outfit(45,'easy',{uv_index:5.9,wind_speed_10m:25}).accessories.includes('Brimmed hat'));
+  assert.ok(outfit(45,'easy',{uv_index:[2,6,0,0]}).accessories.includes('Brimmed hat'));
+});
 test('window interpolates boundaries and reports tier changes over a warming run',()=>{
   const data=hourly(55,{apparent_temperature:[45,55,65,75]});
   assert.equal(sampleAt(data,1800).apparent_temperature,50);
   const window=windowFor(data,1800,90);assert.equal(window.end.apparent_temperature,65);assert.equal(window.avg.apparent_temperature,57.5);
   const result=recommend(window,'easy');assert.ok(result.changing);assert.equal(result.startTier.min,50);assert.equal(result.endTier.min,60);
+});
+test('start and finish guidance distinguishes paired layers without repeating identical outfits',()=>{
+  const paired=recommend(windowFor(hourly(32,{apparent_temperature:[29,30,30,30]}),0,60),'easy');
+  assert.ok(paired.changing);
+  assert.equal(paired.startTier.layer,'Wind layer');
+  assert.equal(paired.endTier.layer,'Wind layer');
+  const unchanged=recommend(windowFor(hourly(50,{apparent_temperature:[49,50,50,50]}),0,60),'easy');
+  assert.equal(unchanged.changing,false);
+});
+test('sustained wind adds a layer to both start and finish outfits when cool',()=>{
+  const conditions={apparent_temperature:[34,36,36,36]};
+  const calm=recommend(windowFor(hourly(35,conditions),0,60),'easy');
+  assert.equal(calm.endTier.layer,'');
+  const windy=recommend(windowFor(hourly(35,{...conditions,wind_speed_10m:20}),0,60),'easy');
+  for(const tier of [windy.tier,windy.startTier,windy.endTier])assert.equal(tier.layer,'Wind layer');
+  const warmer=recommend(windowFor(hourly(60,{apparent_temperature:[59,60,60,60],wind_speed_10m:20}),0,60),'easy');
+  assert.equal(warmer.startTier.layer,'Wind layer');
+  assert.equal(warmer.endTier.layer,'');
+});
+test('rain substitutions apply to both start and finish outfits',()=>{
+  const rain=(start,end)=>recommend(windowFor(hourly(35,{apparent_temperature:[start,end,end,end],precipitation_probability:65,wind_speed_10m:20}),0,60),'easy');
+  const paired=rain(29,30);
+  assert.ok(paired.changing);
+  assert.equal(paired.startTier.top,'Long sleeve');
+  assert.equal(paired.endTier.top,'Short sleeve');
+  for(const tier of [paired.tier,paired.startTier,paired.endTier])assert.equal(tier.layer,'Wind / rain shell');
+  assert.equal(rain(15,21).startTier.top,'Long sleeve + non-cotton long sleeve');
+  assert.equal(rain(21,15).endTier.top,'Long sleeve + non-cotton long sleeve');
+  assert.equal(tierFor(15).top,'Long sleeve + cotton long sleeve');
 });
 test('partial hour weighting does not give short segments equal weight',()=>{
   const data=hourly(55,{apparent_temperature:[0,100,100,100]});
