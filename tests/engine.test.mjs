@@ -121,8 +121,18 @@ test('start and finish guidance distinguishes paired layers without repeating id
   const unchanged=recommend(windowFor(hourly(50,{apparent_temperature:[49,50,50,50]}),0,60),'easy');
   assert.equal(unchanged.changing,false);
 });
+test('sustained wind adds a layer to both start and finish outfits when cool',()=>{
+  const conditions={apparent_temperature:[34,36,36,36]};
+  const calm=recommend(windowFor(hourly(35,conditions),0,60),'easy');
+  assert.equal(calm.endTier.layer,'');
+  const windy=recommend(windowFor(hourly(35,{...conditions,wind_speed_10m:20}),0,60),'easy');
+  for(const tier of [windy.tier,windy.startTier,windy.endTier])assert.equal(tier.layer,'Wind layer');
+  const warmer=recommend(windowFor(hourly(60,{apparent_temperature:[59,60,60,60],wind_speed_10m:20}),0,60),'easy');
+  assert.equal(warmer.startTier.layer,'Wind layer');
+  assert.equal(warmer.endTier.layer,'');
+});
 test('rain substitutions apply to both start and finish outfits',()=>{
-  const rain=(start,end)=>recommend(windowFor(hourly(35,{apparent_temperature:[start,end,end,end],precipitation_probability:65}),0,60),'easy');
+  const rain=(start,end)=>recommend(windowFor(hourly(35,{apparent_temperature:[start,end,end,end],precipitation_probability:65,wind_speed_10m:20}),0,60),'easy');
   const paired=rain(29,30);
   assert.ok(paired.changing);
   assert.equal(paired.startTier.top,'Long sleeve');

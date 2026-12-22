@@ -117,10 +117,12 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   const adjusted=w.apparent_temperature+effortShift+personal.offset;
   const rainy=window.maxRain>=40 || window.maxPrecip>=.01;
   const coldRain=rainy && w.temperature_2m<50;
+  const needsWindLayer=temp=>window.strongWindFraction>=.5 && temp<60;
   const tierForRun=temp=>{
     const tier={...tierFor(temp,mapping)};
     if(rainy)tier.top=tier.top.replace('cotton long sleeve','non-cotton long sleeve');
     if(coldRain)tier.layer='Wind / rain shell';
+    else if(!tier.layer && needsWindLayer(temp))tier.layer='Wind layer';
     return tier;
   };
   const tier=tierForRun(adjusted);
@@ -130,10 +132,7 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   if(strongSun) reasons.push('Strong sun · already in feels-like');
   if(effortShift) reasons.push('Harder effort · less insulation');
   if(w.dew_point_2m>=60) {reasons.push('Muggy air · expect more sweat');alerts.push('Muggy air can make cooling harder.');}
-  if(window.strongWindFraction>=.5 && adjusted<60) {
-    if(!tier.layer)tier.layer='Wind layer';
-    reasons.push('Strong wind for much of the run · wear a wind layer');
-  }
+  if(needsWindLayer(adjusted)) reasons.push('Strong wind for much of the run · wear a wind layer');
   if(rainy) reasons.push('Rain possible · skip cotton');
   if(coldRain) alerts.push('Wet cold: choose a loop where you can get home quickly.');
   if(adjusted<40) accessories.push('Gloves');
