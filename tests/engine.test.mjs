@@ -46,6 +46,11 @@ test('saved mappings from the first band revision adopt the approved thresholds'
   assert.equal(tierFor(35,migrated).top,'Long sleeve');
   assert.equal(tierFor(35,migrated).layer,'');
 });
+test('retired sleeve choices in any original band fall back to the new default top',()=>{
+  const old=DEFAULT_MAPPING.filter(t=>![25,35].includes(t.min)).map(t=>({...t,min:t.min===38?40:t.min,top:'Long / short sleeve'}));
+  const migrated=upgradeMapping(old);
+  assert.deepEqual(migrated.map(t=>t.top),DEFAULT_MAPPING.map(t=>t.top));
+});
 test('workout uses a 12°F shift and never recommends a colder temperature tier',()=>{
   for(let t=10;t<=95;t++){const easy=outfit(t);const hard=outfit(t,'workout');assert.equal(hard.adjusted-easy.adjusted,12);assert.ok(hard.tier.min>=easy.tier.min);}
   assert.equal(outfit(55,'workout').tier.top,'T-shirt');

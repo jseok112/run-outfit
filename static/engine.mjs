@@ -15,10 +15,11 @@ export function upgradeMapping(mapping) {
   if(!Array.isArray(mapping) || !mapping.length) return DEFAULT_MAPPING;
   const original=mapping.some(t=>t.min===40);
   if(!original && !mapping.some(t=>t.min===31)) return mapping;
+  const retiredTop='Long / short sleeve';
   const previousDefaults=original?{
     38:{min:40,top:'Long sleeve',bottom:'Leggings'},
-    35:{min:30,top:'Long / short sleeve',bottom:'Leggings'},
-    30:{min:30,top:'Long / short sleeve',bottom:'Leggings'},
+    35:{min:30,top:retiredTop,bottom:'Leggings'},
+    30:{min:30,top:retiredTop,bottom:'Leggings'},
     25:{min:20,top:'Long sleeve',bottom:'Thermal leggings'},
   }:{
     35:{min:31,top:'Short sleeve',bottom:'Leggings'},
@@ -29,7 +30,7 @@ export function upgradeMapping(mapping) {
     const oldDefault=previousDefaults[tier.min]??tier;
     const previous=mapping.find(t=>t.min===oldDefault.min);
     return {...tier,
-      top:previous?.top && previous.top!==oldDefault.top?previous.top:tier.top,
+      top:previous?.top && previous.top!==oldDefault.top && previous.top!==retiredTop?previous.top:tier.top,
       bottom:previous?.bottom && previous.bottom!==oldDefault.bottom?previous.bottom:tier.bottom};
   });
 }
