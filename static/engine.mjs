@@ -4,22 +4,33 @@ export const DEFAULT_MAPPING = [
   {min:60, label:'60–69°F', top:'T-shirt', bottom:'Shorts', layer:''},
   {min:50, label:'50–59°F', top:'Long sleeve', bottom:'Shorts', layer:''},
   {min:38, label:'38 to <50°F', top:'Long sleeve', bottom:'Shorts', layer:''},
-  {min:31, label:'31 to <38°F', top:'Short sleeve', bottom:'Leggings', layer:'Wind layer'},
-  {min:30, label:'30 to <31°F', top:'Long sleeve', bottom:'Leggings', layer:'Wind layer'},
-  {min:20, label:'20–29°F', top:'Long sleeve', bottom:'Thermal leggings', layer:''},
+  {min:35, label:'35 to <38°F', top:'Long sleeve', bottom:'Leggings', layer:''},
+  {min:30, label:'30 to <35°F', top:'Short sleeve', bottom:'Leggings', layer:'Wind layer'},
+  {min:25, label:'25 to <30°F', top:'Long sleeve', bottom:'Leggings', layer:'Wind layer'},
+  {min:20, label:'20 to <25°F', top:'Long sleeve', bottom:'Thermal leggings', layer:''},
   {min:10, label:'10–19°F', top:'Long sleeve + cotton long sleeve', bottom:'Thermal leggings', layer:''},
 ];
 
 export function upgradeMapping(mapping) {
   if(!Array.isArray(mapping) || !mapping.length) return DEFAULT_MAPPING;
-  if(!mapping.some(t=>t.min===40)) return mapping;
+  const original=mapping.some(t=>t.min===40);
+  if(!original && !mapping.some(t=>t.min===31)) return mapping;
+  const previousDefaults=original?{
+    38:{min:40,top:'Long sleeve',bottom:'Leggings'},
+    35:{min:30,top:'Long / short sleeve',bottom:'Leggings'},
+    30:{min:30,top:'Long / short sleeve',bottom:'Leggings'},
+    25:{min:20,top:'Long sleeve',bottom:'Thermal leggings'},
+  }:{
+    35:{min:31,top:'Short sleeve',bottom:'Leggings'},
+    30:{min:31,top:'Short sleeve',bottom:'Leggings'},
+    25:{min:30,top:'Long sleeve',bottom:'Leggings'},
+  };
   return DEFAULT_MAPPING.map(tier=>{
-    const previous=mapping.find(t=>t.min===(tier.min===38?40:tier.min===31?30:tier.min));
-    const oldTop=tier.min===30 || tier.min===31?'Long / short sleeve':tier.top;
-    const oldBottom=tier.min===38?'Leggings':tier.bottom;
+    const oldDefault=previousDefaults[tier.min]??tier;
+    const previous=mapping.find(t=>t.min===oldDefault.min);
     return {...tier,
-      top:previous?.top && previous.top!==oldTop?previous.top:tier.top,
-      bottom:previous?.bottom && previous.bottom!==oldBottom?previous.bottom:tier.bottom};
+      top:previous?.top && previous.top!==oldDefault.top?previous.top:tier.top,
+      bottom:previous?.bottom && previous.bottom!==oldDefault.bottom?previous.bottom:tier.bottom};
   });
 }
 
