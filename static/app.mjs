@@ -160,7 +160,7 @@ function renderForecast() {
     }).join('');
     const alerts=[...new Set(Object.values(outfits).flatMap(o=>o.alerts))];
     $('run-advisories').innerHTML=alerts.map(s=>`<p>${esc(s)}</p>`).join('');hidden('run-advisories',!alerts.length);
-    const important=alerts.filter(s=>/High heat|Below your mapped|Strong gusts|Heavy rain|Thunderstorms/.test(s));
+    const important=alerts.filter(s=>/High heat|Below your mapped|Strong wind|Strong gusts|Heavy rain|Thunderstorms/.test(s));
     $('home-advisory').textContent=important.join(' ');hidden('home-advisory',!important.length);
     $('learning-summary').textContent='After 3 rated runs of the same effort, your check-ins can nudge suggestions warmer or lighter by up to 5°F. Sweat notes are saved for later insights, not used to predict cycles.';
     hidden('forecast-content',false);hidden('weather-error',true);hidden('details-content',false);hidden('details-empty',true);

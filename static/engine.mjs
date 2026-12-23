@@ -2,8 +2,7 @@ export const DEFAULT_MAPPING = [
   {min:80, label:'80°F and up', top:'Sports bra', bottom:'Shorts', layer:''},
   {min:70, label:'70–79°F', top:'Tank top', bottom:'Shorts', layer:''},
   {min:60, label:'60–69°F', top:'T-shirt', bottom:'Shorts', layer:''},
-  {min:50, label:'50–59°F', top:'Long sleeve', bottom:'Shorts', layer:''},
-  {min:38, label:'38 to <50°F', top:'Long sleeve', bottom:'Shorts', layer:''},
+  {min:38, label:'38 to <60°F', top:'Long sleeve', bottom:'Shorts', layer:''},
   {min:35, label:'35 to <38°F', top:'Long sleeve', bottom:'Leggings', layer:''},
   {min:30, label:'30 to <35°F', top:'Short sleeve', bottom:'Leggings', layer:'Wind layer'},
   {min:25, label:'25 to <30°F', top:'Long sleeve', bottom:'Leggings', layer:'Wind layer'},
@@ -14,7 +13,8 @@ export const DEFAULT_MAPPING = [
 export function upgradeMapping(mapping) {
   if(!Array.isArray(mapping) || !mapping.length) return DEFAULT_MAPPING;
   const original=mapping.some(t=>t.min===40);
-  if(!original && !mapping.some(t=>t.min===31)) return mapping;
+  const firstRevision=mapping.some(t=>t.min===31);
+  const had50=mapping.some(t=>t.min===50);
   const retiredTop='Long / short sleeve';
   const previousDefaults=original?{
     38:{min:40,top:'Long sleeve',bottom:'Leggings'},
@@ -26,13 +26,22 @@ export function upgradeMapping(mapping) {
     30:{min:31,top:'Short sleeve',bottom:'Leggings'},
     25:{min:30,top:'Long sleeve',bottom:'Leggings'},
   };
-  return DEFAULT_MAPPING.map(tier=>{
+  const defaults=had50?DEFAULT_MAPPING.flatMap(tier=>tier.min===38?[
+    {...tier,min:50,label:'50–59°F'},{...tier,label:'38 to <50°F'},
+  ]:[tier]):DEFAULT_MAPPING;
+  const migrated=original || firstRevision?defaults.map(tier=>{
     const oldDefault=previousDefaults[tier.min]??tier;
     const previous=mapping.find(t=>t.min===oldDefault.min);
     return {...tier,
       top:previous?.top && previous.top!==oldDefault.top && previous.top!==retiredTop?previous.top:tier.top,
       bottom:previous?.bottom && previous.bottom!==oldDefault.bottom?previous.bottom:tier.bottom};
-  });
+  }):mapping;
+  const cooler=migrated.findIndex(t=>t.min===38);
+  const warmer=migrated[cooler-1];
+  if(warmer?.min!==50) return migrated;
+  const merged=migrated[cooler];
+  if(!['top','bottom','layer'].every(key=>warmer[key]===merged[key]))return migrated;
+  return [...migrated.slice(0,cooler-1),{...merged,label:'38 to <60°F'},...migrated.slice(cooler+1)];
 }
 
 export const tierText=t=>[t.top,t.bottom,t.layer].filter(Boolean).join(' + ');
@@ -120,12 +129,10 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   const adjusted=w.apparent_temperature+effortShift+personal.offset;
   const rainy=window.maxRain>=40 || window.maxPrecip>=.01;
   const coldRain=rainy && w.temperature_2m<50;
-  const needsWindLayer=temp=>window.strongWindFraction>=.5 && temp<60;
   const tierForRun=temp=>{
     const tier={...tierFor(temp,mapping)};
     if(rainy)tier.top=tier.top.replace('cotton long sleeve','non-cotton long sleeve');
     if(coldRain)tier.layer='Wind / rain shell';
-    else if(!tier.layer && needsWindLayer(temp))tier.layer='Wind layer';
     return tier;
   };
   const tier=tierForRun(adjusted);
@@ -135,7 +142,7 @@ export function recommend(window,effort,{mapping=DEFAULT_MAPPING,runs=[],minutes
   if(strongSun) reasons.push('Strong sun · already in feels-like');
   if(effortShift) reasons.push('Harder effort · less insulation');
   if(w.dew_point_2m>=60) {reasons.push('Muggy air · expect more sweat');alerts.push('Muggy air can make cooling harder.');}
-  if(needsWindLayer(adjusted)) reasons.push('Strong wind for much of the run · wear a wind layer');
+  if(window.strongWindFraction>=.5) alerts.push('Strong wind expected for much of the run.');
   if(rainy) reasons.push('Rain possible · skip cotton');
   if(coldRain) alerts.push('Wet cold: choose a loop where you can get home quickly.');
   if(adjusted<40) accessories.push('Gloves');
