@@ -10,6 +10,9 @@ class PagesTests(unittest.TestCase):
         files = {str(p.relative_to(ROOT / "dist")) for p in (ROOT / "dist").rglob("*") if p.is_file()}
         self.assertEqual(files, {"index.html", ".nojekyll", *(f"static/{asset}" for asset in ASSETS)})
         html = (ROOT / "dist/index.html").read_text()
+        self.assertIn('<dl id="mapping-rows"', html)
+        for control in ('id="mapping-form"', 'id="reset-mapping"'):
+            self.assertNotIn(control, html)
         self.assertNotIn('href="/static', html)
         self.assertNotIn('src="/static', html)
         manifest = json.loads((ROOT / "dist/static/manifest.webmanifest").read_text())

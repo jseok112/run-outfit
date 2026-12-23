@@ -1,5 +1,5 @@
-import {DEFAULT_MAPPING,upgradeMapping,windowFor,recommend,weatherName} from './engine.mjs';
-import {BOTTOM_CHOICES,TOP_CHOICES,garmentKind,garmentSvg,checkInOptions,recordedOutfit} from './garments.mjs';
+import {DEFAULT_MAPPING,upgradeMapping,windowFor,recommend,tierText,weatherName} from './engine.mjs';
+import {garmentKind,garmentSvg,checkInOptions,recordedOutfit} from './garments.mjs';
 import {forecastURL,locationSearchURL} from './weather.mjs';
 import {DATA_REPO,GitHubRunStore,mergeRunData} from './repository.mjs';
 
@@ -156,8 +156,7 @@ function renderForecast() {
     $('outfits').innerHTML=['easy','workout'].map(outfitCard).join('');
     $('outfit-reasons').innerHTML=['easy','workout'].map(effort=>{
       const o=outfits[effort];
-      const tierText=t=>esc([t.top,t.bottom,t.layer].filter(Boolean).join(' + '));
-      return `<section><h2>${effort==='easy'?'Easy run':'Workout'}</h2><ul>${o.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>${o.changing?`<p class="muted small">Start: ${tierText(o.startTier)}. Finish: ${tierText(o.endTier)}.</p>`:''}</section>`;
+      return `<section><h2>${effort==='easy'?'Easy run':'Workout'}</h2><ul>${o.reasons.map(r=>`<li>${esc(r)}</li>`).join('')}</ul>${o.changing?`<p class="muted small">Start: ${esc(tierText(o.startTier))}. Finish: ${esc(tierText(o.endTier))}.</p>`:''}</section>`;
     }).join('');
     const alerts=[...new Set(Object.values(outfits).flatMap(o=>o.alerts))];
     $('run-advisories').innerHTML=alerts.map(s=>`<p>${esc(s)}</p>`).join('');hidden('run-advisories',!alerts.length);
@@ -205,8 +204,7 @@ function openFeedback(id) {
 }
 
 function renderMapping() {
-  const select=(choices,value,name,label)=>`<select name="${name}" aria-label="${esc(label)}">${[...new Set([...choices,value])].map(s=>`<option value="${esc(s)}" ${s===value?'selected':''}>${esc(s||'No layer')}</option>`).join('')}</select>`;
-  $('mapping-rows').innerHTML=state.mapping.map((t,i)=>`<fieldset class="mapping-row"><legend>${esc(t.label)}</legend><label><span class="item-label">TOP</span>${select(TOP_CHOICES,t.top,`top-${i}`,`${t.label} top`)}</label><label><span class="item-label">BOTTOM</span>${select(BOTTOM_CHOICES,t.bottom,`bottom-${i}`,`${t.label} bottom`)}</label></fieldset>`).join('');
+  $('mapping-rows').innerHTML=state.mapping.map(t=>`<div class="reference-row"><dt>${esc(t.label)}</dt><dd>${esc(tierText(t))}</dd></div>`).join('');
 }
 
 function navigate(view) {if(window.location.hash!==`#${view}`)window.location.hash=view;else showView();}
@@ -260,8 +258,6 @@ $('feedback-form').addEventListener('submit',async event=>{
   event.preventDefault();const run=state.runs.find(r=>r.id===feedbackId);if(!run)return;
   const data=new FormData(event.target);const changes={feedback:data.get('feeling'),sweat:$('extra-sweat').checked,note:$('run-note').value.trim(),actualOutfit:recordedOutfit(data.getAll('worn'),run.actualOutfit),updated:Date.now()};const persisted=await save(next=>{const latest=next.runs.find(r=>r.id===feedbackId);if(latest)Object.assign(latest,changes);});queueSync();$('feedback-dialog').close();renderLog();renderForecast();toast(repository?'Check-in saved on this phone. Syncing to GitHub…':persisted?'Check-in saved. A little wiser for next time.':'Check-in kept for this visit only. Storage is blocked.');
 });
-$('mapping-form').addEventListener('submit',async event=>{event.preventDefault();const data=new FormData(event.target);const mapping=state.mapping.map((t,i)=>({...t,top:data.get(`top-${i}`),bottom:data.get(`bottom-${i}`)}));const persisted=await save(next=>{next.mapping=mapping;});renderForecast();$('mapping-saved').textContent=persisted?'Your mapping is saved. Forecast outfits are updated.':'Updated for this visit only. Browser storage is blocked.';});
-$('reset-mapping').addEventListener('click',async()=>{await save(next=>{next.mapping=clone(DEFAULT_MAPPING);});renderMapping();renderForecast();$('mapping-saved').textContent='Original mapping restored.';});
 $('repository-form').addEventListener('submit',async event=>{
   event.preventDefault();const token=$('repository-token').value.trim();if(!token)return;
   $('connect-repository').disabled=true;await syncPromise;repository=new GitHubRunStore(token);$('repository-token').value='';
