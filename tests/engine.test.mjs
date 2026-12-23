@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DEFAULT_MAPPING,upgradeMapping,tierFor,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
+import {DEFAULT_MAPPING,upgradeMapping,tierFor,tierText,learningOffset,sampleAt,windowFor,recommend} from '../static/engine.mjs';
 
 function hourly(temp=55,overrides={}) {
   const flat={apparent_temperature:temp,temperature_2m:temp,relative_humidity_2m:40,dew_point_2m:35,wind_speed_10m:5,wind_gusts_10m:8,precipitation_probability:0,precipitation:0,cloud_cover:70,uv_index:1,shortwave_radiation:100,is_day:1,weather_code:3,...overrides};
@@ -184,4 +184,8 @@ test('preceding-hour hazards exclude the hour before a run and preserve partial-
   const incomingWindow=windowFor(incoming,3600,10);
   assert.equal(incomingWindow.maxGust,40);assert.equal(incomingWindow.maxRain,90);assert.equal(incomingWindow.hasStorm,true);
   assert.match(recommend(incomingWindow,'easy').alerts.join(),/Thunderstorms/);
+});
+test('reference list text shows every garment and omits an empty layer',()=>{
+  assert.equal(tierText(tierFor(65)),'T-shirt + Shorts');
+  assert.equal(tierText(tierFor(32)),'Short sleeve + Leggings + Wind layer');
 });

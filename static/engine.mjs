@@ -35,6 +35,8 @@ export function upgradeMapping(mapping) {
   });
 }
 
+export const tierText=t=>[t.top,t.bottom,t.layer].filter(Boolean).join(' + ');
+
 export function tierFor(temp, mapping=DEFAULT_MAPPING) {
   return mapping.find(t=>temp>=t.min) || mapping[mapping.length-1];
 }
